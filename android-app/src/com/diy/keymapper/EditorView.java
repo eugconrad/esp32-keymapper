@@ -21,7 +21,7 @@ final class EditorView extends View {
     private final int screenW, screenH;
     Object selected;
     private Object drag;
-    private boolean handle, moved, sprint, range, sprintSize;
+    private boolean handle, moved, sprint, range, sprintSize, lookStart;
     private float downX, downY, lastX, lastY;
 
     EditorView(Context c, Profile p, int screenW, int screenH, OnSelect s, Runnable moved) {
@@ -48,8 +48,15 @@ final class EditorView extends View {
             float l = px(p.lookX), t = py(p.lookY), r = px(p.lookX + p.lookW), b = py(p.lookY + p.lookH);
             fill(selected == LOOK ? 0x6642A5F5 : 0x3342A5F5); c.drawRect(l, t, r, b, paint);
             stroke(0xFF42A5F5); c.drawRect(l, t, r, b, paint);
-            text(c, "視角區域", (l + r) / 2, (t + b) / 2);
+            text(c, "Зона обзора", (l + r) / 2, (t + b) / 2);
             grip(c, r, b);
+            float sx = px(p.lookStartX), sy = py(p.lookStartY), sk = 11 * dp;
+            stroke(0xFF90CAF9);
+            c.drawLine(sx - sk, sy, sx + sk, sy, paint);
+            c.drawLine(sx, sy - sk, sx, sy + sk, paint);
+            c.drawCircle(sx, sy, 6 * dp, paint);
+            fill(0xFFE3F2FD); paint.setTextSize(10 * dp);
+            c.drawText("Старт", sx, sy + sk + 11 * dp, paint);
         }
         if (p.joyOn && p.joyRangeOn) {                  // 輪盤中心隨機出現的範圍
             float l = px(p.joyRangeX), t = py(p.joyRangeY), r = px(p.joyRangeX + p.joyRangeW), b = py(p.joyRangeY + p.joyRangeH);
@@ -66,19 +73,20 @@ final class EditorView extends View {
             stroke(0xFF66BB6A); c.drawCircle(x, y, r, paint);
             stroke(0xCCFFFFFF); c.drawCircle(x, y, r * .35f, paint);      // 遊戲輪盤中間的圓點，方便對準
             if (p.sprintOn) drawSprint(c, x, y - r, py(p.sprintY()), sprintR());
-            text(c, "輪盤", x, y);
+            text(c, "Колесо", x, y);
             grip(c, x + r, y);
             if (p.sprintOn) grip(c, x + sprintR(), py(p.sprintY()));   // 奔跑鈕自己的大小
         }
         for (Profile.Node n : p.nodes) {
             float x = px(n.x), y = py(n.y), r = radius(n);
             int color = n.type == Profile.SWIPE ? 0xFFAB47BC : n.type == Profile.TOGGLE ? 0xFFFFA726 : n.type == Profile.MENU ? 0xFF26C6DA
-                    : n.type == Profile.BAG ? 0xFF8D6E63 : 0xFFEF5350;
+                    : n.type == Profile.BAG ? 0xFF8D6E63 : n.type == Profile.MACRO ? 0xFFEC407A : n.type == Profile.FREELOOK ? 0xFF26A69A : 0xFFEF5350;
             if (n.type == Profile.SWIPE) {
                 stroke(color); c.drawLine(x, y, px(n.x2), py(n.y2), paint);
                 grip(c, px(n.x2), py(n.y2));
             }
-            if (n.type == Profile.BAG) drawBagClose(c, n, x, y, color);
+            if (n.type == Profile.BAG) drawPair(c, n, x, y, color, "Откр", "Выкл");
+            if (n.type == Profile.MACRO) drawPair(c, n, x, y, color, "1", "2");
             if (n.type == Profile.MENU && (n == selected || p.nodes.size() < 12)) {   // 長按後手指能拖到的範圍
                 stroke(color & 0x99FFFFFF);
                 paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{6 * dp, 5 * dp}, 0));
@@ -104,12 +112,11 @@ final class EditorView extends View {
         paint.clearShadowLayer();
         fill(Color.WHITE); paint.setTextSize(11 * dp);
         paint.setShadowLayer(3 * dp, 0, dp / 2, 0xB3000000);
-        c.drawText("游標", cx, cy + k + 13 * dp, paint);
+        c.drawText("Курсор", cx, cy + k + 13 * dp, paint);
         paint.clearShadowLayer();
     }
 
-    /** 背包鍵：虛線連到「關」的小圈（關閉背包時點的位置），「開」字標在按鍵圈下方 */
-    private void drawBagClose(Canvas c, Profile.Node n, float x, float y, int color) {
+    private void drawPair(Canvas c, Profile.Node n, float x, float y, int color, String first, String second) {
         float cx = px(n.x2), cy = py(n.y2), r = 13 * dp;
         stroke(color & 0xCCFFFFFF);
         paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{5 * dp, 4 * dp}, 0));
@@ -119,9 +126,9 @@ final class EditorView extends View {
         stroke(Color.WHITE); c.drawCircle(cx, cy, r, paint);
         float size = paint.getTextSize();
         fill(Color.WHITE); paint.setTextSize(12 * dp);
-        c.drawText("關", cx, cy + 4.2f * dp, paint);
+        c.drawText(second, cx, cy + 4.2f * dp, paint);
         paint.setShadowLayer(3 * dp, 0, dp / 2, 0xB3000000);
-        c.drawText("開", x, y + radius(n) + 14 * dp, paint);
+        c.drawText(first, x, y + radius(n) + 14 * dp, paint);
         paint.clearShadowLayer();
         paint.setTextSize(size);
     }
@@ -185,12 +192,13 @@ final class EditorView extends View {
 
     private void pick(float x, float y) {
         drag = null;
-        handle = sprint = range = sprintSize = false;
+        handle = sprint = range = sprintSize = lookStart = false;
         for (int i = p.nodes.size() - 1; i >= 0; i--) {
             Profile.Node n = p.nodes.get(i);
             if (near(x, y, px(n.x), py(n.y), Math.max(24, radius(n) / dp + 3))) { drag = n; return; }
-            if ((n.type == Profile.SWIPE || n.type == Profile.BAG) && near(x, y, px(n.x2), py(n.y2), 20)) { drag = n; handle = true; return; }
+            if ((n.type == Profile.SWIPE || n.type == Profile.BAG || n.type == Profile.MACRO) && near(x, y, px(n.x2), py(n.y2), 20)) { drag = n; handle = true; return; }
         }
+        if (p.lookOn && near(x, y, px(p.lookStartX), py(p.lookStartY), 22)) { drag = LOOK; lookStart = true; return; }
         if (near(x, y, px(p.cursorX), py(p.cursorY), 22)) { drag = CURSOR; return; }
         if (p.joyOn) {
             float r = p.joyR * screenH;
@@ -251,8 +259,14 @@ final class EditorView extends View {
             else if (handle) p.setJoyR(clamp(p.joyR + dx * screenW / screenH, .04f, .4f));
             else { p.joyX = clamp(p.joyX + dx, 0, 1); p.joyY = clamp(p.joyY + dy, 0, 1); }
         } else if (drag == LOOK) {
-            if (handle) { p.lookW = clamp(p.lookW + dx, .08f, 1 - p.lookX); p.lookH = clamp(p.lookH + dy, .12f, 1 - p.lookY); }
-            else { p.lookX = clamp(p.lookX + dx, 0, 1 - p.lookW); p.lookY = clamp(p.lookY + dy, 0, 1 - p.lookH); }
+            if (lookStart) { p.lookStartX = clamp(p.lookStartX + dx, 0, 1); p.lookStartY = clamp(p.lookStartY + dy, 0, 1); }
+            else if (handle) { p.lookW = clamp(p.lookW + dx, .08f, 1 - p.lookX); p.lookH = clamp(p.lookH + dy, .12f, 1 - p.lookY); }
+            else {
+                float ox = p.lookX, oy = p.lookY;
+                p.lookX = clamp(p.lookX + dx, 0, 1 - p.lookW); p.lookY = clamp(p.lookY + dy, 0, 1 - p.lookH);
+                p.lookStartX = clamp(p.lookStartX + (p.lookX - ox), 0, 1);
+                p.lookStartY = clamp(p.lookStartY + (p.lookY - oy), 0, 1);
+            }
         }
     }
 }

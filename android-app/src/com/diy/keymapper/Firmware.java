@@ -42,7 +42,7 @@ final class Firmware {
     static List<Firmware> list() throws IOException {
         JSONObject m;
         try { m = new JSONObject(new String(get(BASE + "manifest.json", null, 0), "UTF-8")); }
-        catch (org.json.JSONException e) { throw new IOException("固件清單格式不對"); }
+        catch (org.json.JSONException e) { throw new IOException("Неверный формат манифеста прошивки"); }
         List<Firmware> out = new ArrayList<>();
         JSONArray fw = m.optJSONArray("firmwares");
         for (int i = 0; fw != null && i < fw.length(); i++) {
@@ -74,8 +74,8 @@ final class Firmware {
             cache.delete();
         }
         byte[] d = get(BASE + path, p, size);
-        if (size > 0 && d.length != size) throw new IOException("下載的檔案大小不對，請再試一次");
-        if (!sha(d).equals(sha256)) throw new IOException("下載的檔案校驗不符，請再試一次");
+        if (size > 0 && d.length != size) throw new IOException("Неверный размер скачанного файла, попробуйте снова");
+        if (!sha(d).equals(sha256)) throw new IOException("Ошибка контрольной суммы файла, попробуйте снова");
         for (File old : c.getCacheDir().listFiles((dir, n) -> n.startsWith("fw-"))) old.delete();
         try (FileOutputStream o = new FileOutputStream(cache)) { o.write(d); }
         return d;
@@ -88,7 +88,7 @@ final class Firmware {
         h.setUseCaches(false);
         try {
             int code = h.getResponseCode();
-            if (code != 200) throw new IOException("伺服器回應 " + code);
+            if (code != 200) throw new IOException("Ответ сервера: " + code);
             long total = h.getContentLengthLong() > 0 ? h.getContentLengthLong() : expect;
             ByteArrayOutputStream o = new ByteArrayOutputStream(total > 0 ? (int) total : 1 << 16);
             byte[] buf = new byte[16384];

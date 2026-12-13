@@ -180,7 +180,7 @@ final class Hand {
 
     static Result analyze(Take k) {
         Result r = new Result();
-        if (k.n < 4) { r.problem = "太快了，從中心推出去，按住一下再放開"; return r; }
+        if (k.n < 4) { r.problem = "Слишком быстро: ведите от центра, задержите и отпустите"; return r; }
         float release = k.end();
         float[] pEnd = k.mean(release - 150, release);
         float[] pStart;
@@ -188,30 +188,30 @@ final class Hand {
         if (k.type == PUSH) {
             pStart = new float[]{k.x[0], k.y[0]};
             t0 = k.t[0];
-            if (Math.hypot(pStart[0], pStart[1]) > .6f) { r.problem = "從輪盤中心附近開始推"; return r; }
+            if (Math.hypot(pStart[0], pStart[1]) > .6f) { r.problem = "Начинайте вести ближе к центру колеса"; return r; }
         } else {
-            if (k.switchMs < 0 || k.switchMs > release) { r.problem = "先推到第一個圓點，等它移動後再滑過去"; return r; }
+            if (k.switchMs < 0 || k.switchMs > release) { r.problem = "Сначала доведите до первой точки и дождитесь её смещения"; return r; }
             pStart = k.mean(k.switchMs - 150, k.switchMs);
             t0 = k.switchMs;
             float[] want = dirVec(k.from);
-            if (Math.hypot(pStart[0], pStart[1]) < .6f || angle(pStart, want) > 30) { r.problem = "第一個方向要推到底再等圓點移動"; return r; }
+            if (Math.hypot(pStart[0], pStart[1]) < .6f || angle(pStart, want) > 30) { r.problem = "Доведите в первом направлении до конца и дождитесь смещения"; return r; }
         }
         float ex = pEnd[0] - pStart[0], ey = pEnd[1] - pStart[1], d = (float) Math.hypot(ex, ey);
         float[] want = dirVec(k.to);
-        if (k.type == PUSH && d < .6f) { r.problem = "要推到輪盤邊緣"; return r; }
-        if (k.type == TURN && d < .3f) { r.problem = "要滑到新的圓點"; return r; }
-        if (angle(pEnd, want) > 30) { r.problem = "方向偏了，朝發光的圓點推"; return r; }
+        if (k.type == PUSH && d < .6f) { r.problem = "Доведите до края колеса"; return r; }
+        if (k.type == TURN && d < .3f) { r.problem = "Проведите до новой точки"; return r; }
+        if (angle(pEnd, want) > 30) { r.problem = "Неверное направление — ведите к светящейся точке"; return r; }
         // 用速度找開始和結束：每 4 ms 取一點（內插，速度再取 3 點平均去雜訊），從最快處往前、往後找速度掉到最快 3% 以下的時刻。
         // 結束還要已經停在終點 6% 內，推過頭再拉回來的那段也算在軌跡裡
         int m = (int) ((release - t0) / 4) + 1;
-        if (m < 6) { r.problem = "太快了，從中心推出去，按住一下再放開"; return r; }
+        if (m < 6) { r.problem = "Слишком быстро: ведите от центра, задержите и отпустите"; return r; }
         float[] gx = new float[m], gy = new float[m], v = new float[m];
         for (int i = 0; i < m; i++) { float[] q = k.at(t0 + i * 4); gx[i] = q[0]; gy[i] = q[1]; }
         float[] raw = new float[m];
         for (int i = 1; i < m; i++) raw[i] = (float) Math.hypot(gx[i] - gx[i - 1], gy[i] - gy[i - 1]);
         int top = 0;
         for (int i = 1; i < m; i++) { v[i] = (raw[i - 1] + raw[i] + raw[Math.min(m - 1, i + 1)]) / 3; if (v[i] > v[top]) top = i; }
-        if (v[top] <= 0) { r.problem = "沒有推動，再來一次"; return r; }
+        if (v[top] <= 0) { r.problem = "Движение не распознано, повторите"; return r; }
         float slow = v[top] * .03f;
         int a0 = top;
         while (a0 > 0 && v[a0] > slow) a0--;
@@ -220,9 +220,9 @@ final class Hand {
         int a1 = Math.max(top, settled);
         while (a1 < m - 1 && v[a1] > slow) a1++;
         float tStart = t0 + a0 * 4, tEnd = t0 + a1 * 4, ms = tEnd - tStart;
-        if (release - tEnd < HOLD_MIN_MS) { r.problem = "推到底後按住一下再放開"; return r; }
-        if (ms < MIN_MS) { r.problem = "太快了，照平常玩遊戲的速度推"; return r; }
-        if (ms > MAX_MS) { r.problem = "推得太慢，照平常玩遊戲的速度推"; return r; }
+        if (release - tEnd < HOLD_MIN_MS) { r.problem = "Доведите до края, задержите и отпустите"; return r; }
+        if (ms < MIN_MS) { r.problem = "Слишком быстро — двигайте с обычной игровой скоростью"; return r; }
+        if (ms > MAX_MS) { r.problem = "Слишком медленно — двигайте с обычной игровой скоростью"; return r; }
 
         Stroke s = new Stroke();
         s.type = k.type;

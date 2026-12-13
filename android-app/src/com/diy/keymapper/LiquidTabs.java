@@ -101,7 +101,7 @@ final class LiquidTabs extends LinearLayout {
     private int highlight() { return ui.flat ? (ui.dark ? 0xFF636366 : 0xFFFFFFFF) : ui.dark ? 0xFF404040 : 0xFFFFFFFF; }
 
     private boolean advance(float dt) {
-        if (items[0].getWidth() == 0) return false;
+        if (items[0].getWidth() == 0 || selected < 0 || selected >= items.length) return false;
         float goalX = center(selected), goalW = items[selected].getWidth();
         if (dragX != null) goalX = Math.max(center(0), Math.min(center(items.length - 1), dragX));
         if (!placed) { mx.x = goalX; mw.x = goalW; placed = true; }
@@ -138,7 +138,7 @@ final class LiquidTabs extends LinearLayout {
         boolean moving = advance(dt);
         last = moving ? now : 0;
         under(c);
-        if (items[0].getWidth() > 0) {
+        if (items[0].getWidth() > 0 && selected >= 0 && selected < items.length) {
             float p = Math.max(-.12f, Math.min(1.15f, press.x)), pc = Liquid.sat(press.x), mh = items[0].getHeight();
             float unit = mh / UNITS, swell = 1 + TRAVEL_H * p;
             lens.hx = mw.x / 2 * (1 + TRAVEL_W * p);

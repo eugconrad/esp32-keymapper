@@ -121,8 +121,8 @@ final class UsbLink {
         int r = c.controlTransfer(UsbConstants.USB_DIR_OUT | UsbConstants.USB_TYPE_VENDOR, REQ_SET_MODE, 0, 0, null, 0, 1000);
         c.close();
         switchFailed = r < 0;
-        String msg = r >= 0 ? "S3-B 原本是 iPhone 模式，已自動切回 Android 模式，板子重新開機中…"
-                            : "S3-B 是 iPhone 模式，但韌體太舊不能自動切換：請在板子的網頁「手機系統」選 Android，或更新 S3-B 韌體";
+        String msg = r >= 0 ? "S3-B был в режиме iPhone — автоматически переключён на Android, перезагрузка…"
+                            : "S3-B в режиме iPhone, но прошивка старая: выберите Android в веб-интерфейсе или обновите S3-B";
         main.post(() -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show());
     }
 
@@ -326,12 +326,12 @@ final class UsbLink {
 
     /** 現在的狀況，以及斷線時該做什麼。 */
     String describe() {
-        if (!present()) return "找不到 S3-B。檢查 USB 線，並打開手機的 OTG。";
-        if (!connected()) return "找到 S3-B，等待 USB 授權。請在彈出的視窗按允許。";
-        if (!replying()) return "S3-B 沒有回應。重新插拔 USB 線。";
-        if ((flags & 1) == 0) return "S3-B 正常，收不到 S3-A。檢查 S3-A 的供電和兩板連線。";
-        if ((flags & 6) == 0) return "兩塊板正常，沒偵測到鍵盤和鼠標。檢查 S3-A 的 USB 口。";
-        String mode = (flags & 8) != 0 ? "編輯中" : (flags & 16) != 0 ? "遊戲模式" : "普通鼠標模式";
-        return ((flags & 2) == 0 ? "沒偵測到鍵盤，鼠標正常" : (flags & 4) == 0 ? "沒偵測到鼠標，鍵盤正常" : "全部連線正常") + "・" + mode;
+        if (!present()) return "S3-B не найден. Проверьте USB-кабель и включите OTG на телефоне.";
+        if (!connected()) return "S3-B найден — разрешите доступ к USB во всплывающем окне.";
+        if (!replying()) return "S3-B не отвечает. Переподключите USB-кабель.";
+        if ((flags & 1) == 0) return "S3-B в норме, нет сигнала от S3-A / ПК. Проверьте питание и UART.";
+        if ((flags & 6) == 0) return "Связь есть, но клавиатура и мышь не обнаружены.";
+        String mode = (flags & 8) != 0 ? "Редактирование" : (flags & 16) != 0 ? "Игровой режим" : "Режим мыши";
+        return ((flags & 2) == 0 ? "Нет клавиатуры, мышь OK" : (flags & 4) == 0 ? "Нет мыши, клавиатура OK" : "Всё подключено") + " · " + mode;
     }
 }

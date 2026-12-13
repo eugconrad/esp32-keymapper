@@ -89,7 +89,7 @@ final class BubbleView extends View {
         // 字：在玻璃裡，邊緣附近淡掉
         text.setTextSize(r * .95f);
         text.setShadowLayer(2 * dp, 0, dp * .6f, 0x80000000);
-        c.drawText("鍵", 0, -(text.ascent() + text.descent()) / 2, text);
+        c.drawText("K", 0, -(text.ascent() + text.descent()) / 2, text);
         // 焦散：右下的亮弧
         c.save();
         Path clip = new Path();

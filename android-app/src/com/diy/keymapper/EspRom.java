@@ -102,7 +102,7 @@ final class EspRom {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (true) {
             byte[] p = readFrame(deadline);
-            if (p == null) throw new Fail(String.format("板子沒有回應（命令 0x%02X）", op));
+            if (p == null) throw new Fail(String.format("Плата не отвечает (команда 0x%02X)", op));
             if (p.length < 8 || p[0] != 1 || (p[1] & 0xFF) != op) continue;
             byte[] r = new byte[p.length - 4];            // 去掉方向、命令、長度，留下 val 和資料
             System.arraycopy(p, 4, r, 0, r.length);
@@ -114,8 +114,8 @@ final class EspRom {
     private byte[] check(int op, byte[] data, int chk, int respLen, int timeoutMs) throws IOException {
         byte[] r = command(op, data, chk, timeoutMs);
         int s = 4 + respLen;
-        if (r.length < s + 2) throw new Fail(String.format("回覆太短（命令 0x%02X）", op));
-        if (r[s] != 0) throw new Fail(String.format("板子回報錯誤 0x%02X（命令 0x%02X）", r[s + 1] & 0xFF, op));
+        if (r.length < s + 2) throw new Fail(String.format("Слишком короткий ответ (команда 0x%02X)", op));
+        if (r[s] != 0) throw new Fail(String.format("Ошибка платы 0x%02X (команда 0x%02X)", r[s + 1] & 0xFF, op));
         return r;
     }
 
@@ -278,7 +278,7 @@ final class EspRom {
     /** 板上這一段的 MD5 要和檔案一樣。 */
     void verify(Region r) throws IOException {
         if (!md5(r.data, 0, r.data.length).equals(md5(r.offset, r.data.length)))
-            throw new Fail(String.format("校驗不符：0x%X 開始的 %d KB 寫入後內容不對", r.offset, r.data.length / 1024));
+            throw new Fail(String.format("Ошибка проверки: %d KB по адресу 0x%X не совпадают", r.data.length / 1024, r.offset));
     }
 
     // ------------------------------------------------------------ 第一次燒還是更新
@@ -332,17 +332,17 @@ final class EspRom {
         if (mode == FULL || !ours) {
             p.full = true;
             p.regions = regions(img, offset, false);
-            p.why = mode == FULL ? "全量寫入，鍵位和設定會清空"
-                    : !layout ? "看不懂這個固件的分區，全量寫入"
-                    : mode == UPDATE ? "板上不是這套韌體（或分區不同），改用全量寫入"
-                    : "第一次燒這套韌體，全量寫入";
+            p.why = mode == FULL ? "Полная запись, раскладки и настройки будут сброшены"
+                    : !layout ? "Неизвестная таблица разделов — полная запись"
+                    : mode == UPDATE ? "На плате другая прошивка (или разделы) — полная запись"
+                    : "Первая прошивка — полная запись";
             return p;
         }
         p.regions = new ArrayList<>();
         for (Region r : regions(img, offset, true))
             if (!md5(r.data, 0, r.data.length).equals(md5(r.offset, r.data.length))) p.regions.add(r);
         p.same = p.regions.isEmpty();
-        p.why = p.same ? "板上已經是這個版本" : "板上已有這套韌體，只更新有變動的部分，鍵位和設定保留";
+        p.why = p.same ? "На плате уже установлена эта версия" : "Обновляются только изменённые блоки, раскладки и настройки сохранятся";
         return p;
     }
 

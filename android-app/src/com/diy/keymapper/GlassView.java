@@ -297,7 +297,7 @@ final class GlassView extends FrameLayout {
                 s.setFloatUniform("lens", lens ? 1 : 0);
                 return s;
             } catch (RuntimeException e) {
-                android.util.Log.w("GlassView", "新玻璃著色器無法使用，改用舊的", e);
+                android.util.Log.w("GlassView", "AGSL glass shader unavailable, using fallback", e);
                 liquidBroken = true;
                 return null;
             }

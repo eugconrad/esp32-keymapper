@@ -136,7 +136,7 @@ final class SlideToConfirm extends Liquid.Animated {
 
     boolean busyNow() { return state == 1; }
 
-    private void describe() { setContentDescription(state == 2 ? doneLabel + "，點兩下停止" : state == 1 ? pendingLabel : label); }
+    private void describe() { setContentDescription(state == 2 ? doneLabel + ", нажмите дважды для остановки" : state == 1 ? pendingLabel : label); }
 
     @Override protected void onMeasure(int w, int hs) { setMeasuredDimension(MeasureSpec.getSize(w), Math.round(h + 2 * my)); }
 

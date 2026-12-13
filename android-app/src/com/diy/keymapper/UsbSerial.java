@@ -42,7 +42,7 @@ final class UsbSerial implements EspRom.Port {
 
     static UsbSerial open(UsbManager usb, UsbDevice d) throws IOException {
         UsbInterface data = dataInterface(d), control = null;
-        if (data == null) throw new IOException("這個 USB 裝置不是 CDC 串口");
+        if (data == null) throw new IOException("Это USB-устройство не является CDC-портом");
         for (int i = 0; i < d.getInterfaceCount(); i++)
             if (d.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_COMM) { control = d.getInterface(i); break; }
         UsbEndpoint in = null, out = null;
@@ -52,9 +52,9 @@ final class UsbSerial implements EspRom.Port {
             if (e.getDirection() == UsbConstants.USB_DIR_IN) in = e; else out = e;
         }
         UsbDeviceConnection c = usb.openDevice(d);
-        if (c == null) throw new IOException("打不開 USB 裝置（沒有權限？）");
+        if (c == null) throw new IOException("Не удалось открыть USB-устройство (нет прав?)");
         if (control != null) c.claimInterface(control, true);
-        if (!c.claimInterface(data, true)) { c.close(); throw new IOException("USB 介面被占用"); }
+        if (!c.claimInterface(data, true)) { c.close(); throw new IOException("USB-интерфейс занят"); }
         return new UsbSerial(c, control, data, in, out);
     }
 
@@ -62,11 +62,11 @@ final class UsbSerial implements EspRom.Port {
 
     void baud(int rate) throws IOException {
         byte[] coding = {(byte) rate, (byte) (rate >> 8), (byte) (rate >> 16), (byte) (rate >> 24), 0, 0, 8};
-        if (conn.controlTransfer(0x21, 0x20, 0, ctrlIndex(), coding, coding.length, 1000) < 0) throw new IOException("設定鮑率失敗");
+        if (conn.controlTransfer(0x21, 0x20, 0, ctrlIndex(), coding, coding.length, 1000) < 0) throw new IOException("Ошибка настройки baudrate");
     }
 
     @Override public void lines(boolean dtr, boolean rts) throws IOException {
-        if (conn.controlTransfer(0x21, 0x22, (dtr ? 1 : 0) | (rts ? 2 : 0), ctrlIndex(), null, 0, 1000) < 0) throw new IOException("設定 DTR／RTS 失敗");
+        if (conn.controlTransfer(0x21, 0x22, (dtr ? 1 : 0) | (rts ? 2 : 0), ctrlIndex(), null, 0, 1000) < 0) throw new IOException("Ошибка управления DTR/RTS");
     }
 
     @Override public void write(byte[] b) throws IOException {
@@ -75,7 +75,7 @@ final class UsbSerial implements EspRom.Port {
             int n = Math.min(16384, b.length - off);
             byte[] chunk = off == 0 && n == b.length ? b : java.util.Arrays.copyOfRange(b, off, off + n);
             int w = conn.bulkTransfer(out, chunk, n, 3000);
-            if (w <= 0) throw new IOException("USB 寫入失敗（線被拔掉？）");
+            if (w <= 0) throw new IOException("Ошибка записи по USB (кабель отключён?)");
             off += w;
         }
     }

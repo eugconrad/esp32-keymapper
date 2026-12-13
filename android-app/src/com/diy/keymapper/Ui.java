@@ -391,7 +391,7 @@ final class Ui {
             Button b = plain(d < 0 ? "−" : "＋", accent, () -> s.nudge(k));
             b.setTextSize(20);
             b.setPadding(0, 0, 0, 0);
-            b.setContentDescription(name + (d < 0 ? " 減少" : " 增加"));
+            b.setContentDescription(name + (d < 0 ? " уменьшить" : " увеличить"));
             clear(b, -1);
             GlassView.springy(b);
             LinearLayout.LayoutParams bp = lp(px(40), px(40), 0);
@@ -601,32 +601,39 @@ final class Ui {
     /** 主畫面和編輯器都能調的視角設定。 */
     void lookSettings(LinearLayout to, Profile p, Runnable changed) {
         if (flat) {                                      // 分成三組，說明放在每組下面
-            Group g = group(to, "視角", groupColor);
-            slider(g, "水平靈敏度", "%.2f", p.sensX, .05f, 10, true, v -> p.sensX = v, changed);
-            slider(g, "垂直靈敏度", "%.2f", p.sensY, .05f, 10, true, v -> p.sensY = v, changed);
-            footer(to, "快速轉向會卡時，先調高遊戲內的視角靈敏度，再調低這裡。手指滑的距離變短，換手就少。");
+            Group g = group(to, "Обзор", groupColor);
+            slider(g, "Чувств. по горизонтали", "%.2f", p.sensX, .05f, 10, true, v -> p.sensX = v, changed);
+            slider(g, "Чувств. по вертикали", "%.2f", p.sensY, .05f, 10, true, v -> p.sensY = v, changed);
+            footer(to, "Если при быстром развороте обзор рывками — повысьте чувствительность в самой игре и снизьте здесь. Палец проходит меньший путь и реже перехватывает.");
             g = group(to, null, groupColor);
             ((LinearLayout.LayoutParams) g.getLayoutParams()).topMargin = px(20);
-            segments(g, "手指滑到視角區邊緣時", new String[]{"單指", "雙指接力", "單指穩定"}, p.lookMode, k -> { p.lookMode = k; changed.run(); });
-            footer(to, "單指最通用。雙指接力最順，但部分遊戲不支援。視角偶爾不動時用單指穩定。");
+            segments(g, "У края зоны обзора", new String[]{"1 палец", "2-пальц. эстафета", "1 палец (стаб.)"}, p.lookMode, k -> { p.lookMode = k; changed.run(); });
+            footer(to, "«1 палец» — самый универсальный. «2-пальц. эстафета» плавнее, но поддерживается не во всех играх. «1 палец (стаб.)» помогает, если обзор иногда залипает.");
             int[] ms = {0, 2, 4, 8};
             int at = 0;
             for (int i = 0; i < ms.length; i++) if (ms[i] == p.touchMs) at = i;
             g = group(to, null, groupColor);
             ((LinearLayout.LayoutParams) g.getLayoutParams()).topMargin = px(20);
-            segments(g, "觸控回報率（次／秒）", new String[]{"1000", "500", "250", "125"}, at, k -> { p.touchMs = ms[k]; changed.run(); });
-            footer(to, "轉視角會卡、換手方式都試過時，調低試試。按下和放開不受影響。");
+            segments(g, "Частота касаний (Гц)", new String[]{"1000", "500", "250", "125"}, at, k -> { p.touchMs = ms[k]; changed.run(); });
+            footer(to, "Если при повороте камеры лагает и смена режима перехвата не помогает — попробуйте снизить частоту. На клики и отпускания это не влияет.");
+            g = group(to, "Освобождение при простое", groupColor);
+            ((LinearLayout.LayoutParams) g.getLayoutParams()).topMargin = px(20);
+            toggle(g, "Отпускать палец камеры", null, p.lookIdleMs > 0, v -> { p.lookIdleMs = v ? 300 : 0; changed.run(); });
+            if (p.lookIdleMs > 0) slider(g, "Задержка простоя", "%.0f ms", p.lookIdleMs, 50, 2000, false, v -> p.lookIdleMs = Math.round(v / 10) * 10, changed);
+            footer(to, "Если мышь не двигается дольше этой задержки, палец камеры поднимается. Выключите, чтобы камера оставалась зажатой.");
             return;
         }
-        slider(to, "水平靈敏度", "%.2f", p.sensX, .05f, 10, true, v -> p.sensX = v, changed);
-        slider(to, "垂直靈敏度", "%.2f", p.sensY, .05f, 10, true, v -> p.sensY = v, changed);
-        note(to, "快速轉向會卡時，先調高遊戲內的視角靈敏度，再調低這裡。手指滑的距離變短，換手就少。", sub);
-        segments(to, "手指滑到視角區邊緣時", new String[]{"單指", "雙指接力", "單指穩定"}, p.lookMode, k -> { p.lookMode = k; changed.run(); });
-        note(to, "單指最通用。雙指接力最順，但部分遊戲不支援。視角偶爾不動時用單指穩定。", sub);
+        slider(to, "Чувств. по горизонтали", "%.2f", p.sensX, .05f, 10, true, v -> p.sensX = v, changed);
+        slider(to, "Чувств. по вертикали", "%.2f", p.sensY, .05f, 10, true, v -> p.sensY = v, changed);
+        note(to, "Если при быстром развороте обзор рывками — повысьте чувствительность в самой игре и снизьте здесь. Палец проходит меньший путь и реже перехватывает.", sub);
+        segments(to, "У края зоны обзора", new String[]{"1 палец", "2-пальц. эстафета", "1 палец (стаб.)"}, p.lookMode, k -> { p.lookMode = k; changed.run(); });
+        note(to, "«1 палец» — самый универсальный. «2-пальц. эстафета» плавнее, но поддерживается не во всех играх. «1 палец (стаб.)» помогает, если обзор иногда залипает.", sub);
         int[] ms = {0, 2, 4, 8};
         int at = 0;
         for (int i = 0; i < ms.length; i++) if (ms[i] == p.touchMs) at = i;
-        segments(to, "觸控回報率（次／秒）", new String[]{"1000", "500", "250", "125"}, at, k -> { p.touchMs = ms[k]; changed.run(); });
-        note(to, "轉視角會卡、換手方式都試過時，調低試試。按下和放開不受影響。", sub);
+        segments(to, "Частота касаний (Гц)", new String[]{"1000", "500", "250", "125"}, at, k -> { p.touchMs = ms[k]; changed.run(); });
+        note(to, "Если при повороте камеры лагает и смена режима перехвата не помогает — попробуйте снизить частоту. На клики и отпускания это не влияет.", sub);
+        toggle(to, "Освобождать при простое", "Поднимать палец камеры, если мышь не двигается дольше заданной задержки.", p.lookIdleMs > 0, v -> { p.lookIdleMs = v ? 300 : 0; changed.run(); });
+        if (p.lookIdleMs > 0) slider(to, "Задержка простоя", "%.0f ms", p.lookIdleMs, 50, 2000, false, v -> p.lookIdleMs = Math.round(v / 10) * 10, changed);
     }
 }

@@ -6,7 +6,7 @@ import java.util.List;
 
 /** 一個遊戲的鍵位。座標都是遊戲畫面方向的比例 0..1。不依賴 Android，方便在電腦上測試。 */
 final class Profile {
-    static final int HOLD = 1, TOGGLE = 2, SWIPE = 3, MENU = 4, BAG = 5, MAX_NODES = 40;   // BAG：背包，(x,y) 打開、(x2,y2) 關閉，輪流點
+    static final int HOLD = 1, TOGGLE = 2, SWIPE = 3, MENU = 4, BAG = 5, MACRO = 6, FREELOOK = 7, MAX_NODES = 40;
     static final float SIZE = .054f;                              // 按鍵圓圈預設半徑，相對螢幕短邊（約 21dp）
     /** 按住類按鍵按下後的動作；和韌體的 NF_* 旗標對應，見 common/mapper/profile.h */
     static final int MODE_HOLD = 0, MODE_TAP_PRESS = 1, MODE_REPEAT = 2, MODE_TAP_RELEASE = 3;
@@ -18,31 +18,42 @@ final class Profile {
         float size = SIZE;                                        // 圓圈半徑，只用來對準遊戲的按鈕，不寫入板子
         float menuR = .2f, menuSens = 1f;                         // 多功能：長按後手指可移動的半徑（相對螢幕高度）、鼠標靈敏度
         int mode = MODE_HOLD;                                     // 只對「按住」類型有效
-        int holdMs = 0;                                           // 按住多久才生效，0 = 立刻；「放開才點」不用
+        int holdMs = 0;                                           // 按住多久才生效，0 = 立刻；「放開才點」不用（MACRO：兩次點擊間隔）
+        int releaseMs = 0;                                        // Delay before lifting finger on key release (HOLD)
         int repeatMs = 100;                                       // 連點間隔
         int radius = RADIUS;                                      // 落點隨機半徑（遊戲畫面像素）
         boolean bagHold;                                          // 只對背包：true = 按住打開、放開關閉；false = 按一下切換
+        boolean resetLook, resetJoy, toggleCur;
+        int resetLookMs = 50, resetJoyMs = 50;
 
         Node() {}
         Node(int type, int code, float x, float y) { this.type = type; this.code = code; this.x = x; this.y = y; x2 = Math.min(1, x + .1f); y2 = y; }
 
         /** 寫入板子的觸發旗標，只有按住類型和背包才有 */
         int flags() {
-            if (type == BAG) return bagHold ? 1 : 0;              // NF_BAG_HOLD
-            if (type != HOLD) return 0;
-            int f = mode == MODE_TAP_PRESS ? 1 : mode == MODE_REPEAT ? 4 : mode == MODE_TAP_RELEASE ? 2 : 0;
-            return holdMs > 0 && mode != MODE_TAP_RELEASE ? f | 8 : f;
+            int f = 0;
+            if (type == BAG) f = bagHold ? 1 : 0;                 // NF_BAG_HOLD
+            else if (type == HOLD) {
+                f = mode == MODE_TAP_PRESS ? 1 : mode == MODE_REPEAT ? 4 : mode == MODE_TAP_RELEASE ? 2 : 0;
+                if (holdMs > 0 && mode != MODE_TAP_RELEASE) f |= 8;
+            }
+            if (resetLook) f |= 16;
+            if (resetJoy) f |= 32;
+            if (toggleCur) f |= 64;
+            return f;
         }
 
         Node copy() {
             Node k = new Node(type, code, x, y);
             k.x2 = x2; k.y2 = y2; k.size = size; k.menuR = menuR; k.menuSens = menuSens;
-            k.mode = mode; k.holdMs = holdMs; k.repeatMs = repeatMs; k.radius = radius; k.bagHold = bagHold;
+            k.mode = mode; k.holdMs = holdMs; k.releaseMs = releaseMs; k.repeatMs = repeatMs; k.radius = radius; k.bagHold = bagHold;
+            k.resetLook = resetLook; k.resetJoy = resetJoy; k.toggleCur = toggleCur;
+            k.resetLookMs = resetLookMs; k.resetJoyMs = resetJoyMs;
             return k;
         }
     }
 
-    String name = "新遊戲";
+    String name = "Новая игра";
     int rotation = 1, screenW = 2400, screenH = 1080;
     int toggleCode = 0x35;                                        // `：按一下顯示遊戲游標，再按一下隱藏
     boolean cursorHold;                                           // 呼出游標：false = 按一下切換，true = 按住顯示、放開隱藏（和 toggleCode 一樣所有遊戲共用）
@@ -66,6 +77,8 @@ final class Profile {
     boolean joyRangeOn = false;                                   // 浮動輪盤：每次按下時輪盤中心在框內隨機
     float joyRangeX = .04f, joyRangeY = .38f, joyRangeW = .3f, joyRangeH = .58f;
     float lookX = .48f, lookY = .12f, lookW = .34f, lookH = .62f;
+    float lookStartX = lookX + lookW / 2, lookStartY = lookY + lookH / 2;
+    int lookIdleMs = 300;                                         // 0 = disabled (never auto-lift on idle)
     float sensX = 1f, sensY = 1f;                                 // 每個鼠標計數移動的像素
     int lookMode = 0;                                             // 邊緣換手：0 單指 1 雙指接力 2 單指穩定
     int touchMs = 0;                                              // 觸控回報最短間隔（毫秒），0 = 每毫秒；有些遊戲收太密會卡
@@ -111,6 +124,7 @@ final class Profile {
         joyX = o.joyX; joyY = o.joyY; joyR = o.joyR; sprintOn = o.sprintOn; sprintReach = o.sprintReach; sprintSize = o.sprintSize; sprintToggle = o.sprintToggle; sprintAngle = o.sprintAngle;
         cursorX = o.cursorX; cursorY = o.cursorY; cursorSens = o.cursorSens;
         lookX = o.lookX; lookY = o.lookY; lookW = o.lookW; lookH = o.lookH;
+        lookStartX = o.lookStartX; lookStartY = o.lookStartY; lookIdleMs = o.lookIdleMs;
         sensX = o.sensX; sensY = o.sensY; lookMode = o.lookMode; touchMs = o.touchMs;
         List<Node> copy = new ArrayList<>();
         for (Node n : o.nodes) copy.add(n.copy());
@@ -122,11 +136,11 @@ final class Profile {
     List<String> uses(int code) {
         List<String> u = new ArrayList<>();
         if (code == 0) return u;
-        String[] dir = {"移動・上", "移動・左", "移動・下", "移動・右"}, type = {"", "按住", "切換", "滑動", "多功能", "背包"};
+        String[] dir = {"Движ. вверх", "Движ. влево", "Движ. вниз", "Движ. вправо"}, type = {"", "Удерж.", "Перекл.", "Свайп", "Мульти", "Рюкзак", "Макрос", "Своб.обзор"};
         if (joyOn) for (int i = 0; i < 4; i++) if (joyCodes[i] == code) u.add(dir[i]);
-        if (joyOn && sprintOn && (code == 0xE1 || code == 0xE5)) u.add("Shift 奔跑");
-        if (toggleCode == code) u.add(cursorHold ? "按住顯示游標" : "顯示／隱藏游標");
-        for (Node n : nodes) if (n.code == code) u.add("按鍵（" + type[n.type] + "）");
+        if (joyOn && sprintOn && (code == 0xE1 || code == 0xE5)) u.add("Shift бег");
+        if (toggleCode == code) u.add(cursorHold ? "Удерж. курсор" : "Показать/скрыть курсор");
+        for (Node n : nodes) if (n.code == code) u.add("Клавиша (" + type[n.type] + ")");
         return u;
     }
 
@@ -150,9 +164,19 @@ final class Profile {
         return false;
     }
 
+    boolean needsV4() {
+        if (lookIdleMs != 300) return true;
+        if (lookOn && (Math.abs(lookStartX - (lookX + lookW / 2)) > 1e-4f || Math.abs(lookStartY - (lookY + lookH / 2)) > 1e-4f)) return true;
+        for (int i = 0; i < Math.min(nodes.size(), MAX_NODES); i++) {
+            Node k = nodes.get(i);
+            if (k.type >= MACRO || k.releaseMs > 0 || k.resetLook || k.resetJoy || k.toggleCur) return true;
+        }
+        return false;
+    }
+
     /** 有沒有用到版本 3 的功能。沒用到就照舊寫版本 2，舊韌體也讀得懂，現有鍵位的內容不變。 */
     boolean needsV3() {
-        if (rangeUsed()) return true;
+        if (needsV4() || rangeUsed()) return true;
         for (int i = 0; i < Math.min(nodes.size(), MAX_NODES); i++) { Node k = nodes.get(i); if (k.flags() != 0 || k.radius != RADIUS) return true; }
         return false;
     }
@@ -161,8 +185,8 @@ final class Profile {
     byte[] toBytes() {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         int n = Math.min(nodes.size(), MAX_NODES);
-        boolean v3 = needsV3();
-        o.write('K'); o.write('M'); o.write(v3 ? 3 : 2);
+        boolean v4 = needsV4(), v3 = v4 || needsV3();
+        o.write('K'); o.write('M'); o.write(v4 ? 4 : v3 ? 3 : 2);
         o.write(rotation); o.write(toggleCode); o.write(n);
         u16(o, screenW); u16(o, screenH);
         for (int c : joyCodes) o.write(joyOn ? c : 0);
@@ -177,17 +201,28 @@ final class Profile {
             boolean range = rangeUsed();
             frac(o, range ? joyRangeX : 0); frac(o, range ? joyRangeY : 0); frac(o, range ? joyRangeW : 0); frac(o, range ? joyRangeH : 0);
         }
+        if (v4) {
+            frac(o, lookStartX); frac(o, lookStartY);
+            u16(o, lookIdleMs);
+            u16(o, 0);
+        }
         for (int i = 0; i < n; i++) {
             Node k = nodes.get(i);
             o.write(k.type); o.write(k.code);
             frac(o, k.x); frac(o, k.y);
-            if (k.type == MENU) { frac(o, k.menuR); u16(o, Math.round(k.menuSens * 256)); }
+            if (k.type == MENU || k.type == FREELOOK) { frac(o, k.menuR); u16(o, Math.round(k.menuSens * 256)); }
             else { frac(o, k.x2); frac(o, k.y2); }
             if (v3) {
                 int f = k.flags();
                 o.write(f); o.write(k.radius == RADIUS ? 0 : Math.max(1, Math.min(255, k.radius)));
-                u16(o, (f & 8) != 0 ? k.holdMs : 0); u16(o, (f & 4) != 0 ? k.repeatMs : 0);
+                u16(o, k.type == MACRO ? k.holdMs : (f & 8) != 0 ? k.holdMs : 0);
+                u16(o, (f & 4) != 0 ? k.repeatMs : 0);
                 o.write(0); o.write(0);                           // 預留給步驟序列
+            }
+            if (v4) {
+                u16(o, k.type == HOLD ? k.releaseMs : 0);
+                u16(o, k.resetLook ? k.resetLookMs : 0);
+                u16(o, k.resetJoy ? k.resetJoyMs : 0);
             }
         }
         return o.toByteArray();
@@ -196,9 +231,9 @@ final class Profile {
     /** 板子上的鍵位 -> 模型，和 touch-side/web/profile.js 的 fromBytes 相同。不合法時回傳 null。
      *  按鍵大小、名稱、關閉的輪盤和視角原本的位置不在二進位裡，用預設值；要保留手機上的請用 adopt。 */
     static Profile fromBytes(byte[] b) {
-        if (b == null || b.length < 36 || b[0] != 'K' || b[1] != 'M' || b[2] < 1 || b[2] > 3) return null;
-        boolean v2 = b[2] >= 2, v3 = b[2] == 3;
-        int head = v3 ? 52 : v2 ? 44 : 36, size = v3 ? 18 : 10, count = b[5] & 255;
+        if (b == null || b.length < 36 || b[0] != 'K' || b[1] != 'M' || b[2] < 1 || b[2] > 4) return null;
+        boolean v2 = b[2] >= 2, v3 = b[2] >= 3, v4 = b[2] >= 4;
+        int head = v4 ? 60 : v3 ? 52 : v2 ? 44 : 36, size = v4 ? 24 : v3 ? 18 : 10, count = b[5] & 255;
         if (b.length < head || (b[3] & 255) > 3 || count > MAX_NODES || b.length != head + count * size || u16(b, 6) == 0 || u16(b, 8) == 0) return null;
         if (v3 && b[43] != 0) return null;
         Profile p = new Profile();
@@ -211,6 +246,8 @@ final class Profile {
         p.lookOn = u16(b, 24) > 0;
         p.lookX = f(b, 20); p.lookY = f(b, 22);
         if (p.lookOn) { p.lookW = f(b, 24); p.lookH = f(b, 26); }
+        p.lookStartX = p.lookX + p.lookW / 2;
+        p.lookStartY = p.lookY + p.lookH / 2;
         p.sensX = u16(b, 28) / 256f; p.sensY = u16(b, 30) / 256f;
         p.lookMode = (b[32] & 255) <= 2 ? b[32] : 0;
         int reach = u16(b, 34);
@@ -221,20 +258,35 @@ final class Profile {
             p.joyRangeOn = true;
             p.joyRangeX = f(b, 44); p.joyRangeY = f(b, 46); p.joyRangeW = f(b, 48); p.joyRangeH = f(b, 50);
         }
+        if (v4) {
+            p.lookStartX = f(b, 52);
+            p.lookStartY = f(b, 54);
+            p.lookIdleMs = u16(b, 56);
+        }
+        int maxType = v4 ? FREELOOK : v2 ? BAG : SWIPE;
         for (int i = 0; i < count; i++) {
             int o = head + i * size;
             Node k = new Node(b[o] & 255, b[o + 1] & 255, f(b, o + 2), f(b, o + 4));
-            if (k.type < HOLD || k.type > (v2 ? BAG : SWIPE)) return null;
-            if (k.type == MENU) { k.menuR = f(b, o + 6); k.menuSens = u16(b, o + 8) / 256f; }
+            if (k.type < HOLD || k.type > maxType) return null;
+            if (k.type == MENU || k.type == FREELOOK) { k.menuR = f(b, o + 6); k.menuSens = u16(b, o + 8) / 256f; }
             else { k.x2 = f(b, o + 6); k.y2 = f(b, o + 8); }
             if (v3) {
                 if (b[o + 17] != 0) return null;
-                int fl = b[o + 10] & 15;
+                int rawFl = b[o + 10] & 255;
+                int fl = rawFl & 15;
                 if (k.type == BAG) { k.bagHold = (fl & 1) != 0; fl = 0; }
                 k.mode = (fl & 2) != 0 ? MODE_TAP_RELEASE : (fl & 4) != 0 ? MODE_REPEAT : (fl & 1) != 0 ? MODE_TAP_PRESS : MODE_HOLD;
-                if ((fl & 8) != 0) k.holdMs = u16(b, o + 12);
+                if ((fl & 8) != 0 || k.type == MACRO) k.holdMs = u16(b, o + 12);
                 if ((fl & 4) != 0) k.repeatMs = u16(b, o + 14);
                 if (b[o + 11] != 0) k.radius = b[o + 11] & 255;
+                k.resetLook = (rawFl & 16) != 0;
+                k.resetJoy = (rawFl & 32) != 0;
+                k.toggleCur = (rawFl & 64) != 0;
+            }
+            if (v4) {
+                k.releaseMs = u16(b, o + 18);
+                if (k.resetLook) k.resetLookMs = u16(b, o + 20);
+                if (k.resetJoy) k.resetJoyMs = u16(b, o + 22);
             }
             p.nodes.add(k);
         }
@@ -252,7 +304,7 @@ final class Profile {
         q.name = name;
         q.toggleCode = toggleCode;                                // 所有遊戲共用，只在 APP 的設定裡改
         q.cursorHold = cursorHold;
-        if (!q.lookOn) { q.lookW = lookW; q.lookH = lookH; }
+        if (!q.lookOn) { q.lookW = lookW; q.lookH = lookH; if (b[2] < 4) { q.lookStartX = q.lookX + q.lookW / 2; q.lookStartY = q.lookY + q.lookH / 2; } }
         if (!q.joyOn) q.joyCodes = joyCodes.clone();
         if (!q.sprintOn) q.sprintReach = sprintReach;
         q.sprintSize = sprintSize;

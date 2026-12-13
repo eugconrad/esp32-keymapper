@@ -230,8 +230,8 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         if (results.size() == tasks.size()) { finishRecording(); return; }
         wheel.invalidate();
         updateRecord();
-        if (results.size() == Hand.N_PUSH) say("推出完成！接下來 " + Hand.TURNS.length + " 次是轉向", GOOD);
-        else { String[] s = {"很好", "收到", "漂亮", "不錯", "好"}; say("✓ " + s[rnd.nextInt(s.length)], GOOD); }
+        if (results.size() == Hand.N_PUSH) say("Выходы готовы! Далее " + Hand.TURNS.length + " поворотов", GOOD);
+        else { String[] s = {"Отлично", "Принято", "Чётко", "Хорошо", "Супер"}; say("✓ " + s[rnd.nextInt(s.length)], GOOD); }
     }
 
     // ------------------------------------------------------------ 提示
@@ -313,10 +313,10 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
     private void intro() {
         LinearLayout[] pn = panel();
         LinearLayout b = pn[0];
-        add(b, "錄製你的輪盤軌跡", 22, WHITE, true, 0);
-        add(b, "S3-B 推輪盤時會照你的手勢走：每次從你錄的軌跡裡挑兩條混合，速度、弧度都像你自己推的。", 14, SUB, false, 8);
-        String[] steps = {"左邊是你遊戲裡輪盤的位置和大小", "像玩遊戲一樣往發光的圓點推，推出圈外也沒關係，按住到圓點變綠再放開",
-                "共 " + Hand.TOTAL + " 次：" + Hand.N_PUSH + " 次推出、" + Hand.TURNS.length + " 次轉向，大約 2 分鐘。推到圓點會輕震，完成會重震"};
+        add(b, "Калибровка колеса", 22, WHITE, true, 0);
+        add(b, "S3-B будет повторять ваши жесты: каждый раз смешиваются две записанные траектории со свойственной вам скоростью и дугой.", 14, SUB, false, 8);
+        String[] steps = {"Слева — расположение и размер вашего игрового колеса", "Ведите палец к светящейся точке как в игре (можно выходить за круг), удерживайте до зелёного и отпустите",
+                "Всего " + Hand.TOTAL + " попыток: " + Hand.N_PUSH + " выходов и " + Hand.TURNS.length + " поворотов (~2 мин). Лёгкая вибрация — точка достигнута, сильная — готово"};
         for (int i = 0; i < steps.length; i++) {
             LinearLayout r = ui.line();
             r.setGravity(Gravity.TOP);
@@ -331,9 +331,9 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
             p.topMargin = ui.px(i == 0 ? 14 : 9);
             b.addView(r, p);
         }
-        pn[1].addView(ui.pane(hand != null ? "返回" : "取消", false, () -> { if (hand != null) go(SUMMARY); else finish(); }), Ui.lp(0, -2, 1));
+        pn[1].addView(ui.pane(hand != null ? "Назад" : "Отмена", false, () -> { if (hand != null) go(SUMMARY); else finish(); }), Ui.lp(0, -2, 1));
         gap(pn[1], ui);
-        pn[1].addView(ui.pane("開始採樣", true, () -> go(RECORD)), Ui.lp(0, -2, 2));
+        pn[1].addView(ui.pane("Начать", true, () -> go(RECORD)), Ui.lp(0, -2, 2));
     }
 
     private void record() {
@@ -350,7 +350,7 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         recNote = add(b, "", 12, TER, false, 14);
         recTiles = ui.line();
         recTiles.setClipChildren(false);
-        String[] names = {"時間", "弧度", "最快處"};
+        String[] names = {"Время", "Дуга", "Пик"};
         for (int i = 0; i < 3; i++) {
             if (i > 0) recTiles.addView(new View(this), Ui.lp(ui.px(8), 1, 0));
             LinearLayout t = ui.column();
@@ -364,16 +364,16 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         LinearLayout.LayoutParams tp = Ui.lp(-1, -2, 0);
         tp.topMargin = ui.px(8);
         b.addView(recTiles, tp);
-        recUndo = ui.pane("上一步", false, () -> {
+        recUndo = ui.pane("Назад", false, () -> {
             if (results.isEmpty()) return;
             results.remove(results.size() - 1); ghosts.remove(ghosts.size() - 1);
             wheel.invalidate();
             updateRecord();
-            say("已撤回上一次", WHITE);
+            say("Последнее действие отменено", WHITE);
         });
         pn[1].addView(recUndo, Ui.lp(0, -2, 1));
         gap(pn[1], ui);
-        pn[1].addView(ui.pane("取消", false, () -> go(hand != null ? SUMMARY : INTRO)), Ui.lp(0, -2, 1));
+        pn[1].addView(ui.pane("Отмена", false, () -> go(hand != null ? SUMMARY : INTRO)), Ui.lp(0, -2, 1));
         updateRecord();
     }
 
@@ -381,14 +381,14 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         int[] t = task();
         if (t == null || recTitle == null) return;
         boolean push = t[0] == Hand.PUSH;
-        recTitle.setText(push ? "推出" : "轉向");
-        recHow.setText(push ? "像玩遊戲一樣往發光的圓點推，推出圈外也沒關係。按住到圓點變綠再放開。"
-                            : "先往發光的圓點推並按住，等它沿著圓圈滑走，像遊戲裡轉彎一樣滑過去，變綠再放開。");
+        recTitle.setText(push ? "Выход" : "Поворот");
+        recHow.setText(push ? "Ведите палец к светящейся точке как в игре (можно за круг). Удерживайте до зелёного и отпустите."
+                            : "Сначала доведите до светящейся точки и удерживайте, затем проведите по кругу вслед за ней, как при развороте в игре.");
         int n = results.size();
         progress.set(n, tasks.size());
         recUndo.setEnabled(n > 0);
         recUndo.setAlpha(n > 0 ? 1 : .4f);
-        recNote.setText(n == 0 ? "照平常玩遊戲的速度推就好" : "上一次");
+        recNote.setText(n == 0 ? "Двигайте с обычной игровой скоростью" : "Предыдущая");
         recTiles.setVisibility(n == 0 ? View.INVISIBLE : View.VISIBLE);
         if (n == 0) return;
         Hand.Stroke s = results.get(n - 1).stroke;
@@ -408,8 +408,8 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         // 標題和 S3-B 狀態
         LinearLayout top = ui.line(), words = ui.column();
         top.setClipChildren(false);
-        add(words, "你的輪盤軌跡", 22, WHITE, true, 0);
-        add(words, hand.count(Hand.PUSH) + " 次推出 · " + hand.count(Hand.TURN) + " 次轉向 · 所有遊戲共用", 13, SUB, false, 1);
+        add(words, "Ваша траектория", 22, WHITE, true, 0);
+        add(words, hand.count(Hand.PUSH) + " выходов · " + hand.count(Hand.TURN) + " поворотов · для всех игр", 13, SUB, false, 1);
         top.addView(words, Ui.lp(0, -2, 1));
         GlassView pill = new GlassView(ui, sky, -1, ui.glassTop).floating();
         LinearLayout pl = ui.line();
@@ -435,7 +435,7 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         GlassView c1 = glass(24);
         HandPreview pv = new HandPreview(ui, hand, .30f, 0);
         c1.addView(pv, new FrameLayout.LayoutParams(-1, -1));
-        c1.addView(corner("軌跡"));
+        c1.addView(corner("Путь"));
         mid.addView(c1, Ui.lp(0, -1, 30));
         gap(mid, ui);
 
@@ -452,17 +452,17 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         LinearLayout nl = ui.column();
         nl.setPadding(ui.px(16), ui.px(6), ui.px(16), ui.px(6));
         float[] ms = hand.range(Hand.PUSH, s -> s.ms), bow = hand.range(Hand.PUSH, s -> Math.abs(s.bow()) * 100), reach = hand.range(Hand.PUSH, s -> s.dist);
-        stat(nl, "你推的時間", Math.round(ms[0]) + " ms");
-        stat(nl, "弧度", String.format("%.1f%%", bow[0]));
-        stat(nl, "推出距離", String.format("%.2f 倍", reach[0]));
-        stat(nl, "按住時漂移", hand.driftR == 0 ? "不動" : String.format("%.1f px", hand.driftR * jr * gameH));
+        stat(nl, "Длительность", Math.round(ms[0]) + " ms");
+        stat(nl, "Кривизна", String.format("%.1f%%", bow[0]));
+        stat(nl, "Дальность", String.format("%.2f×", reach[0]));
+        stat(nl, "Дрейф", hand.driftR == 0 ? "Нет" : String.format("%.1f px", hand.driftR * jr * gameH));
         nums.addView(nl, new FrameLayout.LayoutParams(-1, -1));
         c3.addView(nums, Ui.lp(-1, 0, 1));
         c3.addView(new View(this), Ui.lp(1, ui.px(10), 0));
         GlassView speed = glass(24);
         LinearLayout sl = ui.column();
         Hand mine = hand;
-        ui.slider(sl, "推出時間", "%.0f ms", mine.pushMs, Hand.SPEED_MIN, Hand.SPEED_MAX, false, v -> mine.speed(Math.round(v)), () -> {
+        ui.slider(sl, "Время выхода", "%.0f ms", mine.pushMs, Hand.SPEED_MIN, Hand.SPEED_MAX, false, v -> mine.speed(Math.round(v)), () -> {
             mine.touch();
             Store.saveHand(this, mine);
             writing = -2;
@@ -476,16 +476,16 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         // 按鈕
         LinearLayout foot = ui.line();
         foot.setClipChildren(false);
-        foot.addView(ui.pane("恢復內建輪盤", false, this::clear), Ui.lp(-2, -2, 0));
+        foot.addView(ui.pane("Сбросить", false, this::clear), Ui.lp(-2, -2, 0));
         foot.addView(new View(this), Ui.lp(0, 1, 1));
-        demoBtn = ui.pane("試播", false, () -> { pv.demo(!pv.playing()); demoBtn.setText(pv.playing() ? "停止試播" : "試播"); });
+        demoBtn = ui.pane("Тест", false, () -> { pv.demo(!pv.playing()); demoBtn.setText(pv.playing() ? "Стоп" : "Тест"); });
         foot.addView(demoBtn, Ui.lp(-2, -2, 0));
         gap(foot, ui);
-        foot.addView(ui.pane("重新採樣", false, () -> go(RECORD)), Ui.lp(-2, -2, 0));
+        foot.addView(ui.pane("Заново", false, () -> go(RECORD)), Ui.lp(-2, -2, 0));
         gap(foot, ui);
         writeBtn = ui.pane("", true, () -> {
             if (usb.handOnBoard(hand)) { finish(); return; }
-            if (!usb.handSupported()) { say(usb.replying() ? "S3-B 固件太舊，先到「燒錄」更新" : "沒連接 S3-B", WARN); return; }
+            if (!usb.handSupported()) { say(usb.replying() ? "Прошивка S3-B устарела — обновите во вкладке «Прошивка»" : "S3-B не подключена", WARN); return; }
             usb.sendHand(hand); writing = -1;
             updateStatus();
         });
@@ -507,13 +507,13 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
     }
 
     private void clear() {
-        new android.app.AlertDialog.Builder(this).setTitle("恢復內建輪盤？").setMessage("錄好的軌跡會刪除，要用就得重新採樣。")
-                .setNegativeButton("取消", null).setPositiveButton("刪除軌跡", (d, w) -> {
+        new android.app.AlertDialog.Builder(this).setTitle("Сбросить на встроенный профиль?").setMessage("Записанная траектория будет удалена.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (d, w) -> {
                     Store.saveHand(this, null);
                     if (usb.handSupported()) usb.sendHand(null);
                     hand = null;
                     go(INTRO);
-                    say("已改回內建的輪盤動作", WHITE);
+                    say("Возвращён встроенный профиль колеса", WHITE);
                 }).show().getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(BAD);
     }
 
@@ -522,19 +522,19 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         if (statusText == null || hand == null) return;
         String s; int col;
         boolean on = usb.handOnBoard(hand);
-        if (!usb.present()) { s = "沒連接 S3-B"; col = TER; }
-        else if (!usb.replying() || usb.proto < 0) { s = "正在連接 S3-B…"; col = TER; }
-        else if (!usb.handSupported()) { s = "S3-B 固件太舊，要更新才能用"; col = WARN; }
-        else if (writing == 0) { s = "S3-B 拒收了這份軌跡"; col = BAD; }
-        else if (writing == 2) { s = "已套用，但 S3-B 存檔失敗"; col = WARN; }
-        else if (on) { s = "S3-B 正在用這份軌跡"; col = GOOD; }
-        else if (usb.handFromWeb()) { s = "S3-B 正在用網頁錄的軌跡"; col = WARN; }
-        else { s = "S3-B 還沒有這份軌跡"; col = WARN; }
+        if (!usb.present()) { s = "S3-B не подключена"; col = TER; }
+        else if (!usb.replying() || usb.proto < 0) { s = "Подключение к S3-B…"; col = TER; }
+        else if (!usb.handSupported()) { s = "Прошивка S3-B устарела — требуется обновление"; col = WARN; }
+        else if (writing == 0) { s = "S3-B отклонила траекторию"; col = BAD; }
+        else if (writing == 2) { s = "Применено, но ошибка записи во flash S3-B"; col = WARN; }
+        else if (on) { s = "S3-B использует эту траекторию"; col = GOOD; }
+        else if (usb.handFromWeb()) { s = "S3-B использует траекторию из веб-интерфейса"; col = WARN; }
+        else { s = "На S3-B ещё нет этой траектории"; col = WARN; }
         if (!s.contentEquals(statusText.getText())) {
             statusText.setText(s);
             ((android.graphics.drawable.GradientDrawable) statusDot.getBackground()).setColor(col);
         }
-        String w = on ? "完成" : writing == -1 ? "寫入中…" : "寫入 S3-B";
+        String w = on ? "Готово" : writing == -1 ? "Запись…" : "Записать в S3-B";
         if (!w.contentEquals(writeBtn.getText())) writeBtn.setText(w);
     }
 
@@ -577,7 +577,7 @@ public final class HandActivity extends Activity implements UsbLink.Listener {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int done, total = 1;
         Progress(Ui ui) { super(ui.c); this.ui = ui; setLayerType(LAYER_TYPE_HARDWARE, null); }
-        void set(int d, int t) { done = d; total = t; setContentDescription("第 " + (d + 1) + " 次，共 " + t + " 次"); invalidate(); }
+        void set(int d, int t) { done = d; total = t; setContentDescription("Попытка " + (d + 1) + " из " + t); invalidate(); }
 
         @Override protected void onDraw(Canvas c) {
             float w = 4.5f * ui.dp, s = getWidth(), seg = 360f / total, sp = getResources().getDisplayMetrics().scaledDensity;

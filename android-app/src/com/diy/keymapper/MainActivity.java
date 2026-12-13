@@ -50,7 +50,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     private final View[] navBars = new View[TABS];        // 捲過大標題後浮現的小標題列
     private float stageCorner;
     private static final int BLUE = 0xFF0A84FF, ORANGE = 0xFFFF9F0A, GREEN = 0xFF30D158, INDIGO = 0xFF5E5CE6, GRAY = 0xFF8E8E93, PINK = 0xFFFF375F, PURPLE = 0xFFBF5AF2;
-    private static final String[] TITLES = {"", "軌跡採樣", "燒錄", "設定"};   // 控制頁捲動時只出現半透明底，不放字
+    private static final String[] TITLES = {"", "Траектория", "Прошивка", "Настройки"};
     // 軌跡頁
     private View handDot;
     private TextView handState, handHint;
@@ -135,21 +135,21 @@ public class MainActivity extends Activity implements UsbLink.Listener {
             java.io.StringWriter w = new java.io.StringWriter();
             e.printStackTrace(new java.io.PrintWriter(w));
             String s = "APP " + versionName() + "，Android " + Build.VERSION.RELEASE + "，" + Build.MANUFACTURER + " " + Build.MODEL
-                    + "，執行緒 " + t.getName() + "\n" + w;
+                    + ", поток " + t.getName() + "\n" + w;
             bp.edit().putString("crash", s.length() > 6000 ? s.substring(0, 6000) : s).commit();
             if (prev != null) prev.uncaughtException(t, e);
         });
         if (crash != null || stuck) bootH.post(() -> {
             if (isFinishing() || isDestroyed()) return;
             bp.edit().remove("crash").apply();
-            String msg = crash != null ? "上次 APP 發生錯誤而關閉。請按「複製」把錯誤內容傳給開發者。\n\n" + crash
-                                       : "上次開啟時畫面卡住，已自動改用簡化畫面（不顯示玻璃特效）。可以在「設定 → 外觀」關掉簡化畫面。";
-            AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(crash != null ? "APP 上次關閉了" : "已改用簡化畫面").setMessage(msg)
-                    .setPositiveButton("好", null);
-            if (crash != null) d.setNeutralButton("複製", (x, y) -> {
+            String msg = crash != null ? "При прошлом запуске произошёл сбой. Нажмите «Копировать», чтобы отправить отчёт.\n\n" + crash
+                                       : "При прошлом запуске экран завис — включён упрощённый режим (без эффектов стекла). Отключить можно в «Настройки → Внешний вид».";
+            AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(crash != null ? "Приложение завершилось с ошибкой" : "Включён упрощённый режим").setMessage(msg)
+                    .setPositiveButton("ОК", null);
+            if (crash != null) d.setNeutralButton("Копировать", (x, y) -> {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("錯誤", crash));
-                toast("已複製");
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Ошибка", crash));
+                toast("Скопировано");
             });
             d.show();
         });
@@ -208,12 +208,12 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         row.setPadding(ui.px(20), ui.px(5), ui.px(5), ui.px(5));
         syncText = ui.text("", 15, ui.text, true);
         row.addView(syncText, Ui.lp(0, -2, 1));
-        read = ui.button("讀回", false, this::readBack);
+        read = ui.button("Считать", false, this::readBack);
         GlassView.springy(read);
         row.addView(read);
         LinearLayout.LayoutParams gap = Ui.lp(-2, -2, 0);
         gap.leftMargin = ui.px(6);
-        write = ui.button("寫入", true, this::send);
+        write = ui.button("Записать", true, this::send);
         GlassView.springy(write);
         row.addView(write, gap);
         sync.addView(row);
@@ -289,7 +289,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         track.setBackground(pill);
         items = ui.line();
         int[] icons = {R.drawable.ic_link, R.drawable.ic_trace, R.drawable.ic_bolt, R.drawable.ic_tune};
-        String[] names = {"控制", "軌跡", "燒錄", "設定"};
+        String[] names = {"Пульт", "Траектория", "Прошивка", "Настройки"};
         for (int i = 0; i < TABS; i++) {
             int k = i;
             tabs[i] = ui.iconButton(icons[i], names[i], ui.text, () -> show(k));   // 只給無障礙服務用，觸控由 tabFrame 處理
@@ -484,7 +484,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         FrameLayout hero = tile(link);
         hero.setBackground(ui.round(ui.card, 26));
         l.addView(hero, Ui.lp(-1, -2, 0));
-        ui.header(l, "目前遊戲");
+        ui.header(l, "Текущая игра");
 
         gameSlot = new FrameLayout(this);               // 換遊戲時新舊卡片在這裡疊著做視差推入
         gameSlot.setClipChildren(false);
@@ -495,7 +495,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
 
         boolean allowed = Settings.canDrawOverlays(this), running = OverlayService.running;
         Intent service = new Intent(this, OverlayService.class);
-        SlideToConfirm start = new SlideToConfirm(ui, allowed ? "滑動啟動懸浮球" : "滑動允許顯示懸浮窗", "正在啟動", "懸浮球已啟動", running && allowed, s -> {
+        SlideToConfirm start = new SlideToConfirm(ui, allowed ? "Сдвиньте для запуска оверлея" : "Сдвиньте для разрешения оверлея", "Запуск", "Оверлей активен", running && allowed, s -> {
             if (!Settings.canDrawOverlays(this)) {      // 沒有權限：打開設定頁，回來時重建
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                 h.postDelayed(s::unlock, 800);
@@ -511,8 +511,8 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         TextView hint = ui.text("", 13, ui.sub, false);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(ui.px(16), ui.px(10), ui.px(16), 0);
-        Runnable say = () -> hint.setText(!Settings.canDrawOverlays(this) ? "懸浮球和遊戲游標要顯示在遊戲上方，需要這項權限。"
-                : start.done() ? "進入遊戲後點懸浮球，就能調整鍵位。點右邊的勾停止懸浮球。" : "滑到最右邊啟動。啟動後再進入遊戲，點懸浮球就能調整鍵位。");
+        Runnable say = () -> hint.setText(!Settings.canDrawOverlays(this) ? "Разрешение нужно для показа кнопки и курсора поверх игр."
+                : start.done() ? "Откройте игру и нажмите на плавающую кнопку для настройки. Галочка справа останавливает оверлей." : "Сдвиньте вправо для запуска. Затем откройте игру и нажмите на кнопку.");
         start.changed = say;
         say.run();
         l.addView(hint, Ui.lp(-1, -2, 0));
@@ -537,7 +537,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         name.setMaxWidth(ui.px(main ? 170 : 200));
         head.addView(name, Ui.lp(-2, -2, 0));
         if (main) {
-            TextView count = ui.text(p.nodes.size() + " 個按鍵", 15, ui.sub, false);
+            TextView count = ui.text(p.nodes.size() + " кн.", 15, ui.sub, false);
             count.setPadding(ui.px(10), ui.px(2), 0, 0);
             head.addView(count);
         }
@@ -546,19 +546,19 @@ public class MainActivity extends Activity implements UsbLink.Listener {
             GlassView swap = new GlassView(ui, null, -1, ui.glassTop).clear();
             LinearLayout in = ui.line();
             in.setPadding(ui.px(14), ui.px(7), ui.px(10), ui.px(7));
-            in.addView(ui.text("切換", 15, ui.text, true));
+            in.addView(ui.text("Сменить", 15, ui.text, true));
             LinearLayout.LayoutParams ip = Ui.lp(ui.px(13), ui.px(13), 0);
             ip.leftMargin = ui.px(3);
             in.addView(ui.icon(R.drawable.ic_chevron, ui.text), ip);
             swap.addView(in);
-            swap.setContentDescription("切換遊戲");
+            swap.setContentDescription("Сменить игру");
             swap.setOnClickListener(v -> openSwitcher());
             GlassView.springy(swap);
             head.addView(swap);
         } else {
-            head.addView(ui.text(p.nodes.size() + " 個按鍵", 15, ui.sub, false));
+            head.addView(ui.text(p.nodes.size() + " кн.", 15, ui.sub, false));
             ImageView tune = ui.icon(R.drawable.ic_tune, ui.accent);
-            tune.setContentDescription(p.name + " 的設定");
+            tune.setContentDescription("Настройки " + p.name);
             tune.setBackground(ui.ripple(0, 999));
             int pad = ui.px(9);
             tune.setPadding(pad, pad, pad, pad);
@@ -576,10 +576,10 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         FrameLayout t = tile(game);
         if (main) {
             t.setOnClickListener(v -> openSwitcher());
-            t.setContentDescription("目前遊戲：" + p.name + "，點一下切換遊戲");
+            t.setContentDescription("Текущая игра: " + p.name + ", нажмите для смены");
         } else {
             t.setOnClickListener(v -> { Ui.tick(v); pick(at); });
-            t.setContentDescription(p.name + (on ? "，使用中" : "，點一下使用"));
+            t.setContentDescription(p.name + (on ? ", активна" : ", нажмите для выбора"));
         }
         GlassView.springy(t);
         return t;
@@ -600,14 +600,14 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         l.addView(new Space(this), Ui.lp(-1, ui.px(48), 0));
         GlassView add = new GlassView(ui, null, -1, ui.glassTop).clear();
         add.addView(ui.icon(R.drawable.ic_plus, ui.text), new FrameLayout.LayoutParams(ui.px(24), ui.px(24), Gravity.CENTER));
-        add.setContentDescription("新增遊戲");
-        add.setOnClickListener(v -> ask("新增遊戲", "", n -> { Profile g = Profile.defaults(n); g.toggleCode = store.toggleCode; g.cursorHold = store.cursorHold; store.profiles.add(g); pick(store.profiles.size() - 1); }));
+        add.setContentDescription("Добавить игру");
+        add.setOnClickListener(v -> ask("Новая игра", "", n -> { Profile g = Profile.defaults(n); g.toggleCode = store.toggleCode; g.cursorHold = store.cursorHold; store.profiles.add(g); pick(store.profiles.size() - 1); }));
         GlassView.springy(add);
-        title(l, "選擇遊戲", add);
+        title(l, "Выбор игры", add);
         coverList = ui.column();
         coverList.setClipChildren(false);
         l.addView(coverList, Ui.lp(-1, -2, 0));
-        TextView t = ui.text("點卡片使用這套鍵位，點右上的圖示改名、複製、刪除或調整設定。", 15, ui.sub, false);
+        TextView t = ui.text("Нажмите на карточку для выбора раскладки или на иконку справа для переименования, копирования, удаления и настроек.", 15, ui.sub, false);
         t.setPadding(ui.px(16), ui.px(12), ui.px(16), 0);
         l.addView(t);
         sc.addView(l, new FrameLayout.LayoutParams(-1, -2));
@@ -711,23 +711,23 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         ui.groupColor = ui.dark ? 0xFF2C2C2E : 0xFFFFFFFF;  // 面板裡的分組比面板亮一層
         if (p.lookOn) ui.lookSettings(set, p, this::changed);
         if (p.joyOn) {
-            Ui.Group g = ui.group(set, "移動", ui.groupColor);
-            ui.toggle(g, R.drawable.ic_run, GREEN, "Shift 奔跑", null, p.sprintOn, v -> { p.sprintOn = v; changed(); });
-            ui.slider(g, -1, 0, "奔跑時斜向角度", "%.0f°", p.sprintAngle, 0, 80, false, v -> p.sprintAngle = Math.round(v), this::changed);
-            ui.footer(set, "給輪盤正上方有奔跑鈕的遊戲用。開啟後到遊戲裡的編輯畫面對準位置。");
+            Ui.Group g = ui.group(set, "Движение", ui.groupColor);
+            ui.toggle(g, R.drawable.ic_run, GREEN, "Бег на Shift", null, p.sprintOn, v -> { p.sprintOn = v; changed(); });
+            ui.slider(g, -1, 0, "Угол при диагонали", "%.0f°", p.sprintAngle, 0, 80, false, v -> p.sprintAngle = Math.round(v), this::changed);
+            ui.footer(set, "Для игр с кнопкой спринта над стиком. После включения совместите её в редакторе.");
         }
-        Ui.Group g = ui.group(set, "管理", ui.groupColor);
-        actionRow(g, "改名", ui.accent, () -> ask("改名", p.name, s -> { p.name = s; store.save(); closeSheet(0); build(); }));
-        actionRow(g, "複製", ui.accent, () -> {
+        Ui.Group g = ui.group(set, "Управление", ui.groupColor);
+        actionRow(g, "Переименовать", ui.accent, () -> ask("Переименовать", p.name, s -> { p.name = s; store.save(); closeSheet(0); build(); }));
+        actionRow(g, "Дублировать", ui.accent, () -> {
             Profile k = new Profile();
             k.copyFrom(p);
-            k.name = p.name + " 副本";
+            k.name = p.name + " (копия)";
             int at = store.profiles.indexOf(p) + 1;
             store.profiles.add(at, k);
             closeSheet(0);
             choose(at);
         });
-        if (store.profiles.size() > 1) actionRow(g, "刪除", ui.danger, () -> delete(p));
+        if (store.profiles.size() > 1) actionRow(g, "Удалить", ui.danger, () -> delete(p));
         ui.groupColor = ui.card;
     }
 
@@ -739,8 +739,8 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     }
 
     private void delete(Profile g) {
-        new AlertDialog.Builder(this).setTitle("刪除「" + g.name + "」？").setMessage("這套鍵位會從手機移除，無法復原。")
-                .setNegativeButton("取消", null).setPositiveButton("刪除", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Удалить «" + g.name + "»?").setMessage("Раскладка будет удалена с телефона без возможности восстановления.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (d, w) -> {
                     Profile now = store.current();
                     store.profiles.remove(g);
                     closeSheet(0);
@@ -755,8 +755,8 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         for (java.util.Map.Entry<Integer, String> e : Keys.ALL.entrySet())
             if (toggleAllowed(e.getKey())) { codes.add(e.getKey()); names.add(e.getValue()); }
         boolean live = usb.connected();
-        AlertDialog d = new AlertDialog.Builder(this).setTitle(live ? "按一下鍵盤上要用的鍵，或從清單選" : "從清單選（接上 S3-B 後也可以直接按鍵盤）")
-                .setNegativeButton("取消", null)
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(live ? "Нажмите клавишу на клавиатуре или выберите из списка" : "Выберите из списка (при подключении S3-B можно нажать на клавиатуре)")
+                .setNegativeButton("Отмена", null)
                 .setSingleChoiceItems(names.toArray(new String[0]), codes.indexOf(store.toggleCode), (x, k) -> { x.dismiss(); setToggle(codes.get(k)); })
                 .create();
         keyWait = c -> { d.dismiss(); setToggle(c); };
@@ -773,7 +773,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         if (synced) send();                             // 板子上原本就是這份，直接更新；網頁改過時留給使用者決定
         buildSettings();
         onStatus();
-        toast("按「" + Keys.name(code) + "」顯示／隱藏遊戲游標");
+        toast("Нажмите «" + Keys.name(code) + "» чтобы показать/скрыть курсор");
     }
 
     private void setCursorHold(boolean hold) {
@@ -783,7 +783,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         if (synced) send();
         buildSettings();
         onStatus();
-        toast(hold ? "按住「" + Keys.name(store.toggleCode) + "」顯示遊戲游標，放開隱藏" : "按一下「" + Keys.name(store.toggleCode) + "」顯示遊戲游標，再按一下隱藏");
+        toast(hold ? "Удерживайте «" + Keys.name(store.toggleCode) + "» для показа курсора" : "Нажмите «" + Keys.name(store.toggleCode) + "» чтобы показать/скрыть курсор");
     }
 
     @Override public void onKey(int code, boolean down) {
@@ -795,7 +795,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     private void buildHand() {
         hand = Store.loadHand(this);
         LinearLayout l = page(T_HAND);
-        title(l, "軌跡採樣", null);
+        title(l, "Траектория", null);
 
         // 狀態卡片：S3-B 現在用哪一份；點一下處理（補寫入、去燒錄頁更新）
         LinearLayout box = ui.column(), top = ui.line();
@@ -839,16 +839,16 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         over.setPadding(ui.px(16), ui.px(10), ui.px(16), ui.px(16));
         over.setClipToPadding(false);
         over.setClipChildren(false);
-        SlideToConfirm slide = new SlideToConfirm(glass, hand == null ? "滑動開始採樣" : "滑動重新採樣", "", "", false, v -> root.post(this::growOut), () -> { });
+        SlideToConfirm slide = new SlideToConfirm(glass, hand == null ? "Сдвиньте для калибровки" : "Сдвиньте для перекалибровки", "", "", false, v -> root.post(this::growOut), () -> { });
         int mx = ui.px(16), my = ui.px(14);
         LinearLayout.LayoutParams sp = Ui.lp(0, -2, 1);
         sp.setMargins(-mx, -my, -mx, -my);                // 抵掉滑條四周的留白
         if (hand != null) {
             Button[] play = new Button[1];
-            play[0] = glass.pane("試播", false, () -> {
+            play[0] = glass.pane("Тест", false, () -> {
                 boolean on = !pv.playing();
                 pv.demo(on);
-                play[0].setText(on ? "停止" : "試播");
+                play[0].setText(on ? "Стоп" : "Тест");
                 View show = on ? pv : chart, hide = on ? chart : pv;
                 show.setVisibility(View.VISIBLE);
                 if (show.getAlpha() == 1) show.setAlpha(0);
@@ -864,35 +864,35 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         cp.topMargin = ui.px(14);
         l.addView(card, cp);
 
-        ui.footer(l, "錄 " + Hand.TOTAL + " 次你推輪盤的軌跡（" + Hand.N_PUSH + " 次推出、" + Hand.TURNS.length
-                + " 次轉向，約 2 分鐘），S3-B 推輪盤時就照你的速度、弧度走。所有遊戲共用，輪盤照目前選的遊戲畫出。");
+        ui.footer(l, "Запишите " + Hand.TOTAL + " свайпов по стику (" + Hand.N_PUSH + " выходов и " + Hand.TURNS.length
+                + " поворотов, ~2 мин) — S3-B будет повторять вашу скорость и дугу во всех играх.");
         if (hand != null) {
             Hand mine = hand;
-            Ui.Group g = ui.group(l, "播放");
-            ui.slider(g, R.drawable.ic_bolt, ORANGE, "推出時間", "%.0f ms", mine.pushMs, Hand.SPEED_MIN, Hand.SPEED_MAX, false, v -> mine.speed(Math.round(v)), () -> {
+            Ui.Group g = ui.group(l, "Воспроизведение");
+            ui.slider(g, R.drawable.ic_bolt, ORANGE, "Время выхода", "%.0f ms", mine.pushMs, Hand.SPEED_MIN, Hand.SPEED_MAX, false, v -> mine.speed(Math.round(v)), () -> {
                 mine.touch();
                 Store.saveHand(this, mine);
                 if (usb.handSupported()) usb.sendHand(mine);
                 updateHand();
             });
-            ui.footer(l, "越小越靈敏，轉向會跟著變。軌跡的形狀和每次的快慢差別保留。");
+            ui.footer(l, "Меньше значение — резче рывок. Форма дуги и разброс скорости сохраняются.");
 
-            g = ui.group(l, "我的軌跡");
-            handRow(g, R.drawable.ic_stick, BLUE, "推出", mine, Hand.PUSH);
-            handRow(g, R.drawable.ic_flip, GREEN, "轉向", mine, Hand.TURN);
-            LinearLayout reach = ui.row(g, R.drawable.ic_swipe, INDIGO, "推出距離");
-            reach.addView(ui.text(String.format("%.2f 倍半徑", mine.range(Hand.PUSH, s -> s.dist)[0]), 15, ui.sub, false));
-            ui.link(g, R.drawable.ic_wave, PURPLE, "軌跡與分析", null, () -> openHand(false));
+            g = ui.group(l, "Моя траектория");
+            handRow(g, R.drawable.ic_stick, BLUE, "Выходы", mine, Hand.PUSH);
+            handRow(g, R.drawable.ic_flip, GREEN, "Повороты", mine, Hand.TURN);
+            LinearLayout reach = ui.row(g, R.drawable.ic_swipe, INDIGO, "Дальность");
+            reach.addView(ui.text(String.format("%.2f× радиуса", mine.range(Hand.PUSH, s -> s.dist)[0]), 15, ui.sub, false));
+            ui.link(g, R.drawable.ic_wave, PURPLE, "Траектория и анализ", null, () -> openHand(false));
 
             g = ui.group(l, null);
             ((LinearLayout.LayoutParams) g.getLayoutParams()).topMargin = ui.px(22);
-            ui.link(g, R.drawable.ic_undo, GRAY, "恢復內建輪盤", null, this::clearHand);
+            ui.link(g, R.drawable.ic_undo, GRAY, "Сбросить на встроенный профиль", null, this::clearHand);
         }
         updateHand();
     }
 
     private void handRow(LinearLayout to, int icon, int color, String name, Hand m, int type) {
-        ui.row(to, icon, color, name).addView(ui.text(m.count(type) + " 次・平均 " + Math.round(m.range(type, s -> s.ms)[0]) + " ms", 15, ui.sub, false));
+        ui.row(to, icon, color, name).addView(ui.text(m.count(type) + "× · ср. " + Math.round(m.range(type, s -> s.ms)[0]) + " ms", 15, ui.sub, false));
     }
 
     // ------------------------------------------------------------ 轉場：深色圖框從原位延伸鋪滿整個畫面，再打開採樣頁；回來時縮回去
@@ -974,8 +974,8 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     private void openHand(boolean record) { startActivity(new android.content.Intent(this, HandActivity.class).putExtra("record", record)); }
 
     private void clearHand() {
-        new AlertDialog.Builder(this).setTitle("恢復內建輪盤？").setMessage("錄好的軌跡會刪除，要用就得重新採樣。")
-                .setNegativeButton("取消", null).setPositiveButton("刪除軌跡", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Сбросить на встроенный профиль?").setMessage("Записанная траектория будет удалена.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (d, w) -> {
                     Store.saveHand(this, null);
                     if (usb.handSupported()) usb.sendHand(null);
                     buildHand();
@@ -988,20 +988,20 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         boolean link = usb.replying() && usb.proto >= 0;
         String s, t;
         int col = ui.sub;
-        if (link && !usb.handSupported()) { s = "S3-B 要更新"; t = "這版固件還不能用軌跡，點這裡到「燒錄」更新。"; col = ui.warn; }
-        else if (link && usb.handFromWeb()) { s = "使用網頁錄的軌跡"; t = hand == null ? "S3-B 正在照網頁錄的軌跡推輪盤。" : "S3-B 正在照網頁錄的軌跡推輪盤。點這裡改用 APP 這份。"; col = ui.good; }
-        else if (hand == null) { s = "還沒採樣"; t = "目前用內建的輪盤動作。"; }
-        else if (!link) { s = "已採樣"; t = "接上 S3-B 就會自動寫入。"; }
-        else if (usb.handOnBoard(hand)) { s = "使用中"; t = "S3-B 正在照你的軌跡推輪盤。"; col = ui.good; }
-        else { s = "還沒寫入 S3-B"; t = "點這裡寫入。"; col = ui.warn; }
+        if (link && !usb.handSupported()) { s = "Требуется обновление S3-B"; t = "Текущая прошивка не поддерживает траектории — обновите во вкладке «Прошивка»."; col = ui.warn; }
+        else if (link && usb.handFromWeb()) { s = "Траектория из веб-интерфейса"; t = hand == null ? "S3-B использует траекторию из веб-интерфейса." : "S3-B использует веб-траекторию. Нажмите, чтобы загрузить вашу."; col = ui.good; }
+        else if (hand == null) { s = "Не откалибровано"; t = "Используется встроенный профиль стика."; }
+        else if (!link) { s = "Откалибровано"; t = "Запишется автоматически при подключении S3-B."; }
+        else if (usb.handOnBoard(hand)) { s = "Активно"; t = "S3-B использует вашу траекторию."; col = ui.good; }
+        else { s = "Не записано в S3-B"; t = "Нажмите для записи."; col = ui.warn; }
         if (!s.contentEquals(handState.getText())) handState.setText(s);
         if (!t.contentEquals(handHint.getText())) handHint.setText(t);
         ((android.graphics.drawable.GradientDrawable) handDot.getBackground()).setColor(col);
     }
 
     @Override public void onHandResult(int r) {
-        if (r == 0) toast("S3-B 拒收了這份軌跡");
-        else if (r == 2) toast("已套用，但 S3-B 存檔失敗，重新開機後會消失");
+        if (r == 0) toast("S3-B отклонила траекторию");
+        else if (r == 2) toast("Применено, но ошибка записи во flash S3-B");
         updateHand();
     }
 
@@ -1010,7 +1010,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     private void buildFlash() {
         flash.loadList(false);
         LinearLayout l = page(T_FLASH);
-        title(l, "燒錄", null);
+        title(l, "Прошивка", null);
 
         // 狀態卡片：手機接著什麼
         LinearLayout box = ui.column(), top = ui.line();
@@ -1030,18 +1030,18 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         l.addView(hero, Ui.lp(-1, -2, 0));
 
         // 固件
-        Ui.Group g = ui.group(l, "固件");
-        ui.choice(g, R.drawable.ic_chip, BLUE, "板子", new String[]{"S3-B", "S3-A"}, flash.targetB ? 0 : 1, k -> {
-            if (flash.state == Flash.RUNNING) { toast("燒錄中，不能換板子"); return; }
+        Ui.Group g = ui.group(l, "Прошивка");
+        ui.choice(g, R.drawable.ic_chip, BLUE, "Плата", new String[]{"S3-B", "S3-A"}, flash.targetB ? 0 : 1, k -> {
+            if (flash.state == Flash.RUNNING) { toast("Идёт прошивка — нельзя сменить плату"); return; }
             flash.targetB = k == 0;
             if (flash.state != Flash.IDLE) flash.reset();
             updateFlash();
         });
-        LinearLayout ver = ui.row(g, R.drawable.ic_cloud, GREEN, "版本");
+        LinearLayout ver = ui.row(g, R.drawable.ic_cloud, GREEN, "Версия");
         flashVersion = ui.text("", 15, ui.sub, false);
         ver.addView(flashVersion);
         ui.pressable(ver, () -> { if (flash.firmware(flash.targetB) == null) { flash.loadList(true); updateFlash(); } });
-        ui.choice(g, R.drawable.ic_keyboard, ORANGE, "方式", new String[]{"自動", "更新", "全量"}, flash.mode, k -> {
+        ui.choice(g, R.drawable.ic_keyboard, ORANGE, "Режим", new String[]{"Авто", "Обновл.", "Полная"}, flash.mode, k -> {
             if (flash.state == Flash.RUNNING) return;
             flash.mode = k;
             updateFlash();
@@ -1049,7 +1049,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         flashFoot = ui.footer(l, "");
 
         // 滑動開始；完成後點勾收起進度
-        SlideToConfirm start = new SlideToConfirm(ui, "滑動開始燒錄", "正在燒錄", "燒錄完成", flash.state == Flash.DONE, this::startFlash, () -> flash.reset());
+        SlideToConfirm start = new SlideToConfirm(ui, "Сдвиньте для прошивки", "Прошивка…", "Прошивка завершена", flash.state == Flash.DONE, this::startFlash, () -> flash.reset());
         if (flash.state == Flash.RUNNING) start.busy();
         flashSlide = start;
         int m = ui.px(16);
@@ -1094,35 +1094,35 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         });
         flashShow.snap(flashShown ? 1 : 0);
 
-        ui.header(l, "說明");
+        ui.header(l, "Справка");
         Accordion help = new Accordion(ui);
         l.addView(help, Ui.lp(-1, -2, 0));
-        help(help, R.drawable.ic_book, PINK, "開始使用", "1. 上面選要燒的板子（S3-B 或 S3-A），方式保持「自動」。\n2. 接線：S3-B 照常接手機平常用的 USB 口；S3-A 接 COM 口。\n3. 狀態卡片顯示「已接上」後，滑動開始燒錄。第一次會跳出 USB 權限視窗，按「允許」。\n4. 等六個步驟都打勾（約半分鐘到一分半），板子會自己重新開機。燒錄時不要拔線、不要關掉 APP。\n\n燒完點滑塊右邊的勾收起進度。");
-        help(help, R.drawable.ic_chip, BLUE, "S3-B 怎麼燒", "手機接 S3-B 平常接手機的那個 USB 口就好，APP 會讓 S3-B 自己進入下載模式，不用按按鍵。\n\n板子上的韌體是 2026-12-09 以前的版本時還不支援這樣做：這一次改接 S3-B 的 COM 口燒，之後就能直接用 USB 口。");
-        help(help, R.drawable.ic_keyboard, ORANGE, "S3-A 怎麼燒", "手機接 S3-A 的 COM 口。不要接 S3-A 的 USB 口：那個口的焊盤短接過，會對外輸出 5V，接手機可能倒灌。\n\nAPP 會用 COM 口的自動下載電路讓板子進入下載模式；燒 A 時鍵盤滑鼠可以先拔掉。");
-        help(help, R.drawable.ic_flip, INDIGO, "第一次燒錄還是更新", "選「自動」時，APP 連上板子後先比對板上的分區表和程式名稱：和要燒的固件是同一套，就只寫有變動的部分（通常只有程式），鍵位、Wi-Fi 密碼、iPhone 模式都留著；板上沒有韌體或是別的韌體，就整片寫入。板上已經是同一個版本時什麼都不寫，直接重開。");
-        help(help, R.drawable.ic_cloud, GREEN, "固件從哪裡來", "和網頁燒錄器（chenhaoyue.top/flasher）用同一份固件，下載後會核對 SHA-256，對不上就不燒。下載過的固件留在手機上，下次不用再下載。");
-        help(help, R.drawable.ic_eye, GRAY, "燒不進去時", "換一條能傳資料的線（有些線只能充電），確認手機支援 OTG。COM 口燒不進去時按住板子的 BOOT 鍵、按一下 RST，放開 BOOT 再試。燒到一半斷掉板子不會壞，重新燒一次就好。");
+        help(help, R.drawable.ic_book, PINK, "Быстрый старт", "1. Выберите плату (S3-B или S3-A), режим оставьте «Авто».\n2. Подключение: S3-B подключается в обычный USB-порт, S3-A — в COM-порт.\n3. Когда статус покажет «Подключено», сдвиньте ползунок. При первом подключении нажмите «Разрешить».\n4. Дождитесь 6 галочек (~1 мин), плата перезагрузится сама. Не отключайте кабель во время записи.");
+        help(help, R.drawable.ic_chip, BLUE, "Прошивка S3-B", "Подключите телефон к обычному USB-порту S3-B — приложение само переведёт её в режим загрузки без нажатия кнопок.\n\nНа старых прошивках (до 2026-12-09) первый раз нужно прошить через COM-порт, дальше будет работать напрямую по USB.");
+        help(help, R.drawable.ic_keyboard, ORANGE, "Прошивка S3-A", "Подключайте телефон к COM-порту S3-A (не к её USB-порту, т.к. там подаётся 5V).\n\nПриложение автоматически переведёт плату в загрузчик по DTR/RTS.");
+        help(help, R.drawable.ic_flip, INDIGO, "Первая запись или обновление", "В режиме «Авто» при наличии совместимой прошивки обновляются только изменённые блоки — раскладки, пароль Wi-Fi и режим iOS сохраняются. На пустой или чужой плате выполняется полная запись.");
+        help(help, R.drawable.ic_cloud, GREEN, "Источник прошивок", "Используются те же образы, что и в веб-флешере, с проверкой SHA-256. Скачанная прошивка кэшируется на телефоне.");
+        help(help, R.drawable.ic_eye, GRAY, "Если не прошивается", "Проверьте кабель (нужен с линиями данных) и поддержку OTG. Для COM-порта зажмите BOOT, нажмите RST и отпустите BOOT. Прерывание прошивки безопасно — просто запустите снова.");
         updateFlash();
     }
 
     private void startFlash(SlideToConfirm s) {
         Firmware fw = flash.firmware(flash.targetB);
         if (fw == null) {
-            toast(flash.loading() ? "正在讀取伺服器上的固件，稍等一下" : "讀不到伺服器上的固件，請檢查網路");
+            toast(flash.loading() ? "Загрузка списка прошивок с сервера…" : "Не удалось загрузить список прошивок — проверьте интернет");
             flash.loadList(true);
             h.postDelayed(s::unlock, 500);
             return;
         }
         if (flash.attached() == Flash.NONE) {
-            toast(flash.targetB ? "手機還沒接上 S3-B" : "手機還沒接上 S3-A 的 COM 口");
+            toast(flash.targetB ? "Телефон не подключён к S3-B" : "Телефон не подключён к COM-порту S3-A");
             h.postDelayed(s::unlock, 500);
             return;
         }
         if (flash.mode == EspRom.FULL) {                // 全量會清掉鍵位：先問一次
-            new AlertDialog.Builder(this).setTitle("全量燒錄？").setMessage("整片重寫，板上的鍵位、Wi-Fi 密碼和 iPhone 模式設定都會清空。只想更新程式請選「自動」或「更新」。")
-                    .setNegativeButton("取消", (d, w) -> s.unlock()).setOnCancelListener(d -> s.unlock())
-                    .setPositiveButton("全量燒錄", (d, w) -> flash.start(fw, flash.targetB, EspRom.FULL)).show();
+            new AlertDialog.Builder(this).setTitle("Полная прошивка?").setMessage("Вся память будет перезаписана: раскладки, пароль Wi-Fi и режим iOS сбросятся. Для обычного обновления выберите «Авто» или «Обновл.».")
+                    .setNegativeButton("Отмена", (d, w) -> s.unlock()).setOnCancelListener(d -> s.unlock())
+                    .setPositiveButton("Прошить полностью", (d, w) -> flash.start(fw, flash.targetB, EspRom.FULL)).show();
             return;
         }
         flash.start(fw, flash.targetB, flash.mode);
@@ -1135,26 +1135,26 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         int a = f.attached();
         String st, hint;
         int dot;
-        if (running) { st = "燒錄中"; hint = "請不要拔線，也不要關掉 APP"; dot = ui.accent; }
-        else if (a == Flash.ROM) { st = "板子在下載模式"; hint = "可以直接燒錄"; dot = ui.good; }
+        if (running) { st = "Прошивка…"; hint = "Не отключайте кабель и не закрывайте приложение"; dot = ui.accent; }
+        else if (a == Flash.ROM) { st = "Плата в режиме загрузки"; hint = "Готово к прошивке"; dot = ui.good; }
         else if (a == Flash.BOARD_B || a == Flash.BOARD_B_IOS) {
-            st = "已接上 S3-B";
-            hint = (a == Flash.BOARD_B ? "Android 模式" : "iPhone 模式") + (b ? " · 用這條線就能燒" : " · 要燒 S3-A 時改接 S3-A 的 COM 口");
+            st = "Подключена S3-B";
+            hint = (a == Flash.BOARD_B ? "Режим Android" : "Режим iOS") + (b ? " · можно прошивать по этому кабелю" : " · для S3-A подключите её COM-порт");
             dot = b ? ui.good : ui.warn;
-        } else if (a == Flash.SERIAL) { st = "已接上 USB 串口"; hint = "開發板的 COM 口 · 燒錄時會自動進入下載模式"; dot = ui.good; }
-        else { st = "還沒接上板子"; hint = b ? "手機接 S3-B 的 USB 口或 COM 口" : "手機接 S3-A 的 COM 口"; dot = ui.sub; }
+        } else if (a == Flash.SERIAL) { st = "Подключён USB-COM"; hint = "COM-порт платы · автопереход в загрузчик"; dot = ui.good; }
+        else { st = "Плата не подключена"; hint = b ? "Подключите телефон к USB или COM S3-B" : "Подключите телефон к COM-порту S3-A"; dot = ui.sub; }
         if (!st.contentEquals(flashState.getText())) flashState.setText(st);
         if (!hint.contentEquals(flashHint.getText())) flashHint.setText(hint);
         ((android.graphics.drawable.GradientDrawable) flashDot.getBackground()).setColor(dot);
 
         Firmware fw = f.firmware(b);
-        flashVersion.setText(fw != null ? fw.version : f.loading() ? "讀取中…" : f.listError != null ? "讀不到，點一下重試" : "伺服器上沒有");
+        flashVersion.setText(fw != null ? fw.version : f.loading() ? "Загрузка…" : f.listError != null ? "Ошибка, нажмите для повтора" : "Нет на сервере");
         flashVersion.setTextColor(fw == null && !f.loading() && f.listError != null ? ui.warn : ui.sub);
-        String[] how = {"自動：連上後先檢查板子。已經有這套韌體就只更新程式、保留鍵位；空板或原本是別的韌體就全量寫入。",
-                "更新：只寫有變動的部分，鍵位和設定保留。板上不是這套韌體時會改成全量。",
-                "全量：整片重寫，等於網頁燒錄器的完整燒錄，鍵位和設定會清空。"};
-        flashFoot.setText((b ? "S3-B 觸控輸出端，Android／iPhone 通用，單板、雙板都用這一個。"
-                : "S3-A 鍵鼠輸入端（雙板方案），手機要接 S3-A 的 COM 口。") + "\n" + how[Math.max(0, Math.min(2, flash.mode))]);
+        String[] how = {"Авто: проверяет плату и обновляет только изменённые блоки, сохраняя раскладки. На пустой плате пишет всё.",
+                "Обновл.: перезаписывает только прошивку, раскладки и настройки сохраняются.",
+                "Полная: полная перезапись всей flash-памяти (раскладки и настройки сбрасываются)."};
+        flashFoot.setText((b ? "S3-B — выходной контроллер касаний (Android / iOS)."
+                : "S3-A — входной контроллер (для двухплатной схемы через COM-порт).") + "\n" + how[Math.max(0, Math.min(2, flash.mode))]);
 
         boolean show = f.state != Flash.IDLE;
         if (show != flashShown) {
@@ -1181,41 +1181,41 @@ public class MainActivity extends Activity implements UsbLink.Listener {
 
     private void buildSettings() {
         LinearLayout l = page(T_SETTINGS);
-        title(l, "設定", null);
+        title(l, "Настройки", null);
         int[] bubble = {28, 36, 48};
-        Ui.Group g = ui.group(l, "懸浮球");
-        ui.choice(g, R.drawable.ic_dot, BLUE, "大小", new String[]{"小", "中", "大"}, index(bubble, store.bubbleSize), k -> { store.bubbleSize = bubble[k]; overlayChanged(); });
-        ui.slider(g, -1, 0, "不透明度", "%.0f%%", store.bubbleAlpha * 100, 20, 100, false, v -> store.bubbleAlpha = v / 100, this::overlayChanged);
+        Ui.Group g = ui.group(l, "Плавающая кнопка");
+        ui.choice(g, R.drawable.ic_dot, BLUE, "Размер", new String[]{"Мал.", "Сред.", "Бол."}, index(bubble, store.bubbleSize), k -> { store.bubbleSize = bubble[k]; overlayChanged(); });
+        ui.slider(g, -1, 0, "Прозрачность", "%.0f%%", store.bubbleAlpha * 100, 20, 100, false, v -> store.bubbleAlpha = v / 100, this::overlayChanged);
 
-        g = ui.group(l, "遊戲游標");
-        ui.slider(g, R.drawable.ic_cursor, ORANGE, "大小", "%.0f dp", store.cursorSize, 16, 80, false, v -> store.cursorSize = Math.round(v), this::overlayChanged);
+        g = ui.group(l, "Игровой курсор");
+        ui.slider(g, R.drawable.ic_cursor, ORANGE, "Размер", "%.0f dp", store.cursorSize, 16, 80, false, v -> store.cursorSize = Math.round(v), this::overlayChanged);
         int[] fps = {60, 90, 120};
-        ui.choice(g, R.drawable.ic_wave, GREEN, "幀率", new String[]{"60", "90", "120"}, index(fps, store.cursorFps), k -> { store.cursorFps = fps[k]; overlayChanged(); });
+        ui.choice(g, R.drawable.ic_wave, GREEN, "Частота (FPS)", new String[]{"60", "90", "120"}, index(fps, store.cursorFps), k -> { store.cursorFps = fps[k]; overlayChanged(); });
         String key = Keys.name(store.toggleCode);
-        LinearLayout pick = ui.link(g, R.drawable.ic_keyboard, INDIGO, "呼出游標的按鍵", ui.keycap(key), this::pickToggle);
-        pick.setContentDescription("呼出游標的按鍵：" + key);
-        ui.choice(g, R.drawable.ic_tune, ORANGE, "呼出方式", new String[]{"按一下切換", "按住顯示"}, store.cursorHold ? 1 : 0, k -> setCursorHold(k == 1));
-        ui.footer(l, (store.cursorHold ? "按住這個鍵顯示遊戲游標，放開就隱藏" : "按一下顯示遊戲游標，再按一次隱藏")
-                + "，所有遊戲共用。鍵盤沒有 ` 鍵時改成別的鍵。螢幕不支援的幀率會自動降到螢幕的最高刷新率。");
+        LinearLayout pick = ui.link(g, R.drawable.ic_keyboard, INDIGO, "Клавиша курсора", ui.keycap(key), this::pickToggle);
+        pick.setContentDescription("Клавиша курсора: " + key);
+        ui.choice(g, R.drawable.ic_tune, ORANGE, "Режим вызова", new String[]{"Переключение", "Удержание"}, store.cursorHold ? 1 : 0, k -> setCursorHold(k == 1));
+        ui.footer(l, (store.cursorHold ? "Удерживайте эту клавишу для показа курсора" : "Нажмите чтобы показать/скрыть курсор")
+                + " (для всех игр). Частота выше герцовки экрана автоматически ограничивается.");
         java.util.List<String> clash = new java.util.ArrayList<>();
         for (Profile p : store.profiles) if (p.uses(store.toggleCode).size() > 1) clash.add(p.name);
-        if (!clash.isEmpty()) ui.footer(l, "⚠ 這個鍵在「" + String.join("」「", clash) + "」也綁了別的功能，按下時會一起觸發。").setTextColor(ui.warn);
+        if (!clash.isEmpty()) ui.footer(l, "⚠ Эта клавиша уже занята в: " + String.join(", ", clash) + ".").setTextColor(ui.warn);
 
-        g = ui.group(l, "外觀");
-        ui.toggle(g, R.drawable.ic_eye, GRAY, "降低透明度", null, store.opaque, v -> { GlassView.opaque = store.opaque = v; overlayChanged(); refresh(root); });
-        ui.toggle(g, R.drawable.ic_tune, GRAY, "簡化畫面", "不顯示玻璃特效，畫面卡住或白屏時用", Ui.safe, v -> {
+        g = ui.group(l, "Внешний вид");
+        ui.toggle(g, R.drawable.ic_eye, GRAY, "Меньше прозрачности", null, store.opaque, v -> { GlassView.opaque = store.opaque = v; overlayChanged(); refresh(root); });
+        ui.toggle(g, R.drawable.ic_tune, GRAY, "Упрощённый режим", "Отключить эффекты стекла при лагах или белом экране", Ui.safe, v -> {
             Ui.safe = v;
             getSharedPreferences("boot", 0).edit().putBoolean("safe", v).apply();
             recreate();
         });
 
-        ui.header(l, "說明");
+        ui.header(l, "Справка");
         Accordion g2 = new Accordion(ui);
         l.addView(g2, Ui.lp(-1, -2, 0));
-        help(g2, R.drawable.ic_book, PINK, "開始使用", "1. 在「控制」分頁點「切換」，選好遊戲的鍵位。\n2. 在「控制」分頁啟動懸浮球。\n3. 進入遊戲，點懸浮球調整鍵位，最後按保存。\n\n懸浮球會擋住它下面的觸控，請拖到沒有按鍵的位置。");
-        help(g2, R.drawable.ic_cursor, ORANGE, "遊戲游標", "按 " + key + " 顯示箭頭，再按一次隱藏。箭頭每次從同一個位置出現（預設畫面中心，可在編輯畫面拖動「游標」十字）。顯示時左鍵點擊或拖曳，移動輪盤和其他按鍵照常可用，視角暫停。按鍵可在「設定」更改。");
-        help(g2, R.drawable.ic_game, PURPLE, "多功能按鍵", "在編輯畫面按「多功能」新增。短按：點一下按鍵位置。長按：手指按住不放，用鼠標拖向要選的東西（像 GTA 的武器輪盤），放開按鍵就選取。選單半徑和靈敏度在按鍵的設定裡調。");
-        help(g2, R.drawable.ic_run, GREEN, "Shift 奔跑", "在遊戲的設定裡開啟，再到編輯畫面上下拖動奔跑鈕，對準遊戲的圖示。按住 Shift 和前進鍵奔跑。");
+        help(g2, R.drawable.ic_book, PINK, "Быстрый старт", "1. На вкладке «Пульт» нажмите «Сменить» и выберите игру.\n2. Запустите оверлей ползунком.\n3. Откройте игру, нажмите на плавающую кнопку, расставьте клавиши и нажмите «Сохранить».\n\nПеретащите кнопку в свободное место экрана.");
+        help(g2, R.drawable.ic_cursor, ORANGE, "Игровой курсор", "Нажмите " + key + " для показа или скрытия курсора (появляется из перекрестия в центре). Пока курсор активен, ЛКМ кликает и перетаскивает, движение и кнопки работают, обзор на паузе.");
+        help(g2, R.drawable.ic_game, PURPLE, "Мульти-кнопка", "Короткое нажатие — клик. Удержание — выбор сектора мышью (как колесо оружия) и подтверждение при отпускании. Радиус и чувствительность настраиваются в свойствах кнопки.");
+        help(g2, R.drawable.ic_run, GREEN, "Бег на Shift", "Включается в настройках игры. В редакторе перетащите кнопку бега на иконку спринта — удерживайте Shift + вперёд.");
     }
 
     private void space(LinearLayout l) { l.addView(new Space(this), Ui.lp(-1, ui.px(16), 0)); }
@@ -1231,7 +1231,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     private View backButton(Runnable r) {
         GlassView back = new GlassView(ui, stage, -1, ui.glassTop).floating();
         back.addView(ui.icon(R.drawable.ic_back, ui.text), new FrameLayout.LayoutParams(ui.px(24), ui.px(24), Gravity.CENTER));
-        back.setContentDescription("返回");
+        back.setContentDescription("Назад");
         back.setOnClickListener(v -> r.run());
         GlassView.springy(back);
         ScrollView under = pages[tab];
@@ -1252,7 +1252,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         else {
             dim = new View(this);
             dim.setBackgroundColor(0x4D000000);          // 30% 壓暗
-            dim.setContentDescription("關閉面板");
+            dim.setContentDescription("Закрыть панель");
             dim.setOnClickListener(v -> closeSheet(0));
             root.addView(dim, new FrameLayout.LayoutParams(-1, -1));
         }
@@ -1269,14 +1269,14 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         box.addView(grabber, gp);
         LinearLayout head = ui.line();                   // iOS 26：左邊玻璃 ✕、中間標題、右邊主色玻璃 ✓
         head.setPadding(ui.px(16), ui.px(6), ui.px(16), ui.px(4));
-        head.addView(circle(R.drawable.ic_close, false, "關閉"), Ui.lp(ui.px(40), ui.px(40), 0));
+        head.addView(circle(R.drawable.ic_close, false, "Закрыть"), Ui.lp(ui.px(40), ui.px(40), 0));
         TextView t = ui.text(name, 17, ui.text, true);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine();
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
         head.addView(t, Ui.lp(0, -2, 1));
-        head.addView(circle(R.drawable.ic_check, true, "完成"), Ui.lp(ui.px(40), ui.px(40), 0));
+        head.addView(circle(R.drawable.ic_check, true, "Готово"), Ui.lp(ui.px(40), ui.px(40), 0));
         box.addView(head);
         LinearLayout body = ui.column();
         body.setPadding(ui.px(16), 0, ui.px(16), ui.px(24));
@@ -1372,7 +1372,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     /** 等懸浮窗服務真的跑起來再打勾；3 秒還沒起來就退回去。 */
     private void waitRunning(SlideToConfirm s, int tries) {
         if (OverlayService.running) { s.success(); return; }
-        if (tries > 30) { s.unlock(); toast("懸浮球沒有啟動，請再試一次"); return; }
+        if (tries > 30) { s.unlock(); toast("Не удалось запустить оверлей — попробуйте снова"); return; }
         h.postDelayed(() -> waitRunning(s, tries + 1), 100);
     }
 
@@ -1382,30 +1382,30 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     }
 
     private void send() {
-        if (!usb.connected()) { usb.connect(true); toast("S3-B 還沒連接"); return; }
+        if (!usb.connected()) { usb.connect(true); toast("S3-B не подключена"); return; }
         waiting = true;
         usb.sendProfile(store.current());
-        h.postDelayed(() -> { if (waiting) { waiting = false; toast("S3-B 沒有回應，請再試一次"); } }, 2000);
+        h.postDelayed(() -> { if (waiting) { waiting = false; toast("S3-B не отвечает, попробуйте снова"); } }, 2000);
     }
 
     /** 網頁改過 S3-B 的鍵位時，把板子上的那份拿回目前的遊戲。名稱和按鍵大小留著手機的。 */
     private void readBack() {
         byte[] b = usb.board();
-        if (b == null || !store.current().adopt(b)) { toast("讀不懂 S3-B 上的鍵位"); return; }
+        if (b == null || !store.current().adopt(b)) { toast("Не удалось прочитать раскладку с S3-B"); return; }
         store.save();
         build();
-        toast("已讀回網頁改過的鍵位");
+        toast("Раскладка загружена с S3-B");
     }
 
     @Override public void onProfileResult(int r) {
         if (!waiting) return;
         waiting = false;
-        if (r != 1) toast(r == 2 ? "已套用，但 S3-B 存檔失敗，斷電後會丟失" : rejected());
+        if (r != 1) toast(r == 2 ? "Применено, но ошибка записи во flash S3-B" : rejected());
     }
 
     /** S3-B 拒絕鍵位：有背包鍵時多半是固件太舊 */
     private String rejected() {
-        return store.current().hasBag() ? "S3-B 固件太舊，不認得背包鍵：請到「燒錄」更新 B 的固件" : "S3-B 拒絕了這份鍵位";
+        return store.current().hasBag() ? "Старая прошивка S3-B не поддерживает «Рюкзак» — обновите её" : "S3-B отклонила раскладку";
     }
 
     @Override public void onStatus() {
@@ -1418,13 +1418,13 @@ public class MainActivity extends Activity implements UsbLink.Listener {
         if (dot >= 0) first = first.substring(0, dot);
         if (!first.contentEquals(state.getText())) state.setText(first);
         if (!rest.contentEquals(stateDetail.getText())) stateDetail.setText(rest);
-        String m = dot < 0 ? "未連線" : s.substring(dot + 1);
+        String m = dot < 0 ? "Нет связи" : s.substring(dot + 1);
         if (!m.contentEquals(mode.getText())) mode.setText(m);   // 每秒都會呼叫，文字沒變就不要觸發重新排版
         int vis = rest.isEmpty() ? View.GONE : View.VISIBLE;
         if (stateDetail.getVisibility() != vis) stateDetail.setVisibility(vis);
         int links = usb.links();
         ((android.graphics.drawable.GradientDrawable) statusDot.getBackground()).setColor(links >= 3 ? ui.good : links > 0 ? ui.warn : ui.sub);
-        chain.set(usb.links(), "連線狀況：" + s);
+        chain.set(usb.links(), "Статус: " + s);
         boolean same = usb.onBoard(store.current());
         boolean want = usb.boardKnown() && !same || usb.connected() && !usb.boardKnown();
         if (want != syncOn) {                            // 玻璃膠囊從下方浮現，消失時縮回去
@@ -1433,7 +1433,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
             else syncShow.then(() -> sync.setVisibility(View.GONE)).to(0);
         }
         boolean web = usb.webChanged(store.current());
-        String st = web ? "網頁改過 S3-B 的鍵位" : usb.boardKnown() ? "鍵位還沒寫入 S3-B" : "正在讀取 S3-B";
+        String st = web ? "Раскладка на S3-B изменена через веб" : usb.boardKnown() ? "Не записано в S3-B" : "Чтение S3-B…";
         if (!st.contentEquals(syncText.getText())) syncText.setText(st);
         int rv = web ? View.VISIBLE : View.GONE;
         if (read.getVisibility() != rv) read.setVisibility(rv);
@@ -1444,13 +1444,13 @@ public class MainActivity extends Activity implements UsbLink.Listener {
     private void ask(String title, String value, Text ok) {
         EditText e = new EditText(this);
         e.setText(value);
-        e.setHint("遊戲名稱");
+        e.setHint("Название игры");
         e.setSingleLine();
         e.setSelection(value.length());
         FrameLayout box = new FrameLayout(this);
         box.setPadding(ui.px(20), ui.px(8), ui.px(20), 0);
         box.addView(e);
-        new AlertDialog.Builder(this).setTitle(title).setView(box).setNegativeButton("取消", null).setPositiveButton("完成", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(title).setView(box).setNegativeButton("Отмена", null).setPositiveButton("ОК", (d, w) -> {
             String s = e.getText().toString().trim();
             if (!s.isEmpty()) ok.accept(s);
         }).show();

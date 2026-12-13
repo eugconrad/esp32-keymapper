@@ -172,7 +172,7 @@ final class Liquid {
             try {
                 if (shader == null) shader = new RuntimeShader(SHADER);
             } catch (RuntimeException e) {
-                android.util.Log.w("Liquid", "液態玻璃著色器無法使用，改用後備畫法", e);
+                android.util.Log.w("Liquid", "Liquid glass shader unavailable, using fallback", e);
                 broken = true;
                 return false;
             }

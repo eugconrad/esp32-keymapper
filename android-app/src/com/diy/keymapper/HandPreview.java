@@ -36,7 +36,7 @@ final class HandPreview extends View {
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
         setLayerType(LAYER_TYPE_HARDWARE, null);
-        setContentDescription(hand == null ? "還沒有軌跡" : "錄到的軌跡：" + hand.count(Hand.PUSH) + " 次推出、" + hand.count(Hand.TURN) + " 次轉向");
+        setContentDescription(hand == null ? "Траектория ещё не записана" : "Записано: " + hand.count(Hand.PUSH) + " выходов, " + hand.count(Hand.TURN) + " поворотов");
         if (hand == null) return;
         List<Integer> ms = new ArrayList<>();
         for (Hand.Stroke s : hand.strokes) if (s.type == Hand.PUSH) { pushes.add(s); ms.add(s.ms); }

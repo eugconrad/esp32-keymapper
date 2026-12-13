@@ -90,7 +90,7 @@ final class Accordion extends LinearLayout {
 
         void describe() {
             head.setContentDescription(name);
-            if (Build.VERSION.SDK_INT >= 30) head.setStateDescription(open ? "已展開" : "已收合");
+            if (Build.VERSION.SDK_INT >= 30) head.setStateDescription(open ? "Развёрнуто" : "Свёрнуто");
         }
 
         void clear(boolean in) {                         // 內容從模糊變清楚，收起時反過來

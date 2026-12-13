@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
  */
 final class Flash {
     static final int IDLE = 0, RUNNING = 1, DONE = 2, FAILED = 3;
-    static final String[] STEPS = {"下載", "連接", "擦除", "寫入", "校驗", "重開"};
+    static final String[] STEPS = {"Загрузка", "Связь", "Стирание", "Запись", "Проверка", "Рестарт"};
     static final int S_DOWNLOAD = 0, S_CONNECT = 1, S_ERASE = 2, S_WRITE = 3, S_VERIFY = 4, S_RESET = 5;
     private static final float[] WEIGHT = {.10f, .05f, .12f, .63f, .08f, .02f};
     private static final String PERMISSION = "com.diy.keymapper.FLASH_PERMISSION";
@@ -146,7 +146,7 @@ final class Flash {
         targetB = b;
         mode = how;
         state = RUNNING;
-        set(S_DOWNLOAD, 0, "正在下載韌體", fw.name + " · " + fw.version);
+        set(S_DOWNLOAD, 0, "Загрузка прошивки", fw.name + " · " + fw.version);
         new Thread(() -> run(fw), "flash").start();
     }
 
@@ -173,28 +173,28 @@ final class Flash {
         try {
             byte[] img = fw.fetch(ctx, (d, t) -> progress(t > 0 ? (float) d / t : 0, kb(d) + (t > 0 ? " / " + kb(t) : "")));
             if (fw.offset == 0 && (img.length < 16 || (img[0] & 0xFF) != 0xE9 || img[12] != EspRom.CHIP_S3))
-                throw new IOException("這個固件不是給 ESP32-S3 的");
+                throw new IOException("Эта прошивка не для ESP32-S3");
 
-            set(S_CONNECT, 0, "正在連接板子", "");
+            set(S_CONNECT, 0, "Подключение к плате", "");
             UsbDevice dev = find(ROM);
             boolean viaRequest = false;
             if (dev == null && targetB && find(BOARD_B) != null) {
                 UsbDevice b = find(BOARD_B);
-                progress(.2f, "讓 S3-B 重新開機進入下載模式");
-                if (!permit(b)) throw new IOException("沒有得到 USB 權限");
+                progress(.2f, "Перевод S3-B в режим загрузки");
+                if (!permit(b)) throw new IOException("Нет разрешения на USB");
                 int r = UsbLink.get(ctx).requestDownload(b);
-                if (r < 0) throw new IOException("這塊 S3-B 的韌體太舊，還不能從 APP 進入燒錄。這次請改用 COM 口：手機接 S3-B 的 COM 口再燒一次，之後就能直接用 USB 口燒。");
+                if (r < 0) throw new IOException("Старая прошивка S3-B не поддерживает вход в загрузчик из приложения. Прошейте один раз через COM-порт, дальше можно по USB.");
                 dev = waitFor(ROM, 8000);
-                if (dev == null) throw new IOException("S3-B 沒有進入下載模式。拔掉重插後再試一次");
+                if (dev == null) throw new IOException("S3-B не перешла в режим загрузки. Переподключите кабель и повторите");
                 viaRequest = true;
             }
             if (dev == null) dev = find(SERIAL);
             if (dev == null) throw new IOException(targetB
-                    ? "沒有找到 S3-B。手機接 S3-B 平常接手機的 USB 口，或接 S3-B 的 COM 口"
-                    : "沒有找到 S3-A。手機要接 S3-A 的 COM 口（不要接 S3-A 的 USB 口）");
+                    ? "S3-B не найдена. Подключите телефон к USB-порту или COM-порту S3-B"
+                    : "S3-A не найдена. Подключите телефон к COM-порту S3-A (не к её USB-порту)");
             native_ = UsbSerial.isEspRom(dev);
-            progress(.4f, native_ ? "USB 下載模式" : "COM 口，正在進入下載模式");
-            if (!permit(dev)) throw new IOException("沒有得到 USB 權限");
+            progress(.4f, native_ ? "Режим USB-загрузки" : "COM-порт, вход в режим загрузки");
+            if (!permit(dev)) throw new IOException("Нет разрешения на USB");
             port = UsbSerial.open(usb, dev);
             EspRom rom = new EspRom(port);
             boolean synced;
@@ -209,37 +209,37 @@ final class Flash {
                     synced = rom.sync(6);
                 }
             }
-            if (!synced) throw new IOException(native_ ? "板子沒有回應。拔掉重插後再試一次"
-                    : "板子沒有進入下載模式。按住板子的 BOOT 鍵，再按一下 RST（或 EN），放開 BOOT 後再試一次");
-            progress(.7f, "已連上");
+            if (!synced) throw new IOException(native_ ? "Плата не отвечает. Переподключите кабель и повторите"
+                    : "Плата не вошла в режим загрузки. Зажмите BOOT, нажмите RST (или EN), отпустите BOOT и повторите");
+            progress(.7f, "Подключено");
             int chip = rom.chipId();
-            if (chip >= 0 && chip != EspRom.CHIP_S3) throw new IOException("這塊板子不是 ESP32-S3");
+            if (chip >= 0 && chip != EspRom.CHIP_S3) throw new IOException("Эта плата не ESP32-S3");
             String mac = rom.mac();
             boolean isB = viaRequest || knownB(mac);
             if (viaRequest) rememberB(ctx, mac);
             if (isB && !targetB) {
                 reboot(rom, native_);
-                throw new IOException("接著的是 S3-B（" + pretty(mac) + "），不能燒 S3-A 的韌體。板子沒有被改動");
+                throw new IOException("Подключена S3-B (" + pretty(mac) + "), прошивка S3-A не подходит. Плата не изменена");
             }
             if (native_) rom.disableWatchdogs();
             rom.attachFlash(16 << 20);
             progress(1, (isB ? "S3-B · " : "") + pretty(mac));
 
-            progress(.85f, "檢查板上的韌體");
+            progress(.85f, "Проверка прошивки на плате");
             int app = EspRom.appOffset(img);
-            if (mode != EspRom.FULL && app > 0 && fw.offset == 0 && rom.boardIs(app, targetB ? "input_side" : "touch_side")) {   // 板上是另一塊板的韌體
+            if (mode != EspRom.FULL && app > 0 && fw.offset == 0 && rom.boardIs(app, targetB ? "input_side" : "touch_side")) {
                 reboot(rom, native_);
-                throw new IOException("接著的板子上是 " + (targetB ? "S3-A" : "S3-B") + " 的韌體，和選的「" + (targetB ? "S3-B" : "S3-A")
-                        + "」不同，板子沒有被改動。選錯板子的話請改選；確定要把這塊改成" + (targetB ? "S3-B" : "S3-A") + "，方式選「全量」再燒一次。");
+                throw new IOException("На плате прошивка от " + (targetB ? "S3-A" : "S3-B") + ", а выбрана «" + (targetB ? "S3-B" : "S3-A")
+                        + "». Плата не изменена. Выберите нужную плату или режим «Полная», если хотите перезаписать.");
             }
             EspRom.Plan plan = rom.plan(img, fw.offset, mode);
             if (plan.same) {
-                set(S_RESET, 0, "正在重新開機", plan.why);
+                set(S_RESET, 0, "Перезагрузка", plan.why);
                 reboot(rom, native_);
-                finish(DONE, "已經是最新版本", "板上已經是 " + fw.version + "，沒有改動");
+                finish(DONE, "Уже актуальная версия", "На плате уже установлена " + fw.version + ", без изменений");
                 return;
             }
-            String how = plan.full ? "（全量）" : "（更新）";
+            String how = plan.full ? " (полная)" : " (обновление)";
             progress(1, plan.why);
             List<EspRom.Region> regions = plan.regions;
             long total = 0, done = 0;
@@ -249,29 +249,29 @@ final class Flash {
                 long before = done;
                 rom.write(r, before, all, (stage, d, t) -> {
                     if (stage == EspRom.STAGE_ERASE) {
-                        if (step != S_ERASE) set(S_ERASE, 0, "正在擦除" + how, plan.why);
+                        if (step != S_ERASE) set(S_ERASE, 0, "Стирание" + how, plan.why);
                         indeterminate = true;
                         post(true);
                     } else {
-                        if (step != S_WRITE) set(S_WRITE, 0, "正在寫入" + how, null);
+                        if (step != S_WRITE) set(S_WRITE, 0, "Запись" + how, null);
                         progress((float) d / t, kb(d) + " / " + kb(t));
                     }
                 });
                 done += r.data.length;
             }
-            set(S_VERIFY, 0, "正在校驗", "核對板上內容和固件一致");
+            set(S_VERIFY, 0, "Проверка", "Сверка записанных данных");
             for (int i = 0; i < regions.size(); i++) {
                 rom.verify(regions.get(i));
                 progress((i + 1f) / regions.size(), null);
             }
-            set(S_RESET, 0, "正在重新開機", "");
+            set(S_RESET, 0, "Перезагрузка", "");
             reboot(rom, native_);
-            String note = plan.full ? (plan.fresh && mode != EspRom.FULL ? "第一次燒錄，全量寫入" : "全量寫入，鍵位和設定已清空")
-                    : "只更新了程式（" + kb(total) + "），鍵位和設定保留";
-            finish(DONE, "燒錄完成", fw.version + " · " + note);
+            String note = plan.full ? (plan.fresh && mode != EspRom.FULL ? "первая прошивка, полная запись" : "полная запись, раскладки сброшены")
+                    : "обновлена только прошивка (" + kb(total) + "), раскладки сохранены";
+            finish(DONE, "Прошивка завершена", fw.version + " · " + note);
         } catch (IOException | RuntimeException e) {
             String m = e.getMessage();
-            finish(FAILED, "燒錄沒有完成", m == null ? e.toString() : m);
+            finish(FAILED, "Прошивка не завершена", m == null ? e.toString() : m);
         } finally {
             if (port != null) port.close();
         }
@@ -309,7 +309,7 @@ final class Flash {
     private boolean permit(UsbDevice d) {
         if (usb.hasPermission(d)) return true;
         String old = detail;
-        progress(fraction, "請在彈出的視窗按「允許」");
+        progress(fraction, "Нажмите «Разрешить» во всплывающем окне");
         CountDownLatch done = new CountDownLatch(1);
         boolean[] ok = {false};
         BroadcastReceiver r = new BroadcastReceiver() {

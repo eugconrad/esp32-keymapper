@@ -33,11 +33,11 @@ final class Store {
             JSONArray a = new JSONArray(prefs.getString("list", "[]"));
             for (int i = 0; i < a.length(); i++) profiles.add(fromJson(a.getJSONObject(i)));
         } catch (JSONException e) {
-            android.util.Log.e("keymapper", "鍵位存檔損壞", e);
+            android.util.Log.e("keymapper", "Profile storage corrupted", e);
             // 保留原始內容，避免下次保存時覆蓋掉
             prefs.edit().putString("list_broken", prefs.getString("list", "")).apply();
         }
-        if (profiles.isEmpty()) profiles.add(Profile.defaults("我的遊戲"));
+        if (profiles.isEmpty()) profiles.add(Profile.defaults("Моя игра"));
         GlassView.opaque = opaque = prefs.getBoolean("opaque", false);
         bubbleSize = prefs.getInt("bubbleSize", 36);
         cursorSize = Math.max(16, Math.min(80, prefs.getInt("cursorSize", 28)));   // 2.1 以前只有 22/28/38 三檔
@@ -88,12 +88,15 @@ final class Store {
         o.put("joyRangeOn", p.joyRangeOn).put("joyRangeX", p.joyRangeX).put("joyRangeY", p.joyRangeY).put("joyRangeW", p.joyRangeW).put("joyRangeH", p.joyRangeH);
         o.put("cursorX", p.cursorX).put("cursorY", p.cursorY);
         o.put("lookOn", p.lookOn).put("lookX", p.lookX).put("lookY", p.lookY).put("lookW", p.lookW).put("lookH", p.lookH);
+        o.put("lookStartX", p.lookStartX).put("lookStartY", p.lookStartY).put("lookIdleMs", p.lookIdleMs);
         o.put("sensX", p.sensX).put("sensY", p.sensY).put("lookMode", p.lookMode).put("touchMs", p.touchMs);
         JSONArray ns = new JSONArray();
         for (Profile.Node n : p.nodes)
             ns.put(new JSONObject().put("type", n.type).put("code", n.code).put("x", n.x).put("y", n.y).put("x2", n.x2).put("y2", n.y2)
                     .put("size", n.size).put("menuR", n.menuR).put("menuSens", n.menuSens)
-                    .put("mode", n.mode).put("holdMs", n.holdMs).put("repeatMs", n.repeatMs).put("radius", n.radius).put("bagHold", n.bagHold));
+                    .put("mode", n.mode).put("holdMs", n.holdMs).put("releaseMs", n.releaseMs).put("repeatMs", n.repeatMs).put("radius", n.radius).put("bagHold", n.bagHold)
+                    .put("resetLook", n.resetLook).put("resetJoy", n.resetJoy).put("toggleCur", n.toggleCur)
+                    .put("resetLookMs", n.resetLookMs).put("resetJoyMs", n.resetJoyMs));
         return o.put("nodes", ns);
     }
 
@@ -116,6 +119,9 @@ final class Store {
         p.joyRangeX = (float) o.optDouble("joyRangeX", p.joyRangeX); p.joyRangeY = (float) o.optDouble("joyRangeY", p.joyRangeY);
         p.joyRangeW = (float) o.optDouble("joyRangeW", p.joyRangeW); p.joyRangeH = (float) o.optDouble("joyRangeH", p.joyRangeH);
         p.lookOn = o.getBoolean("lookOn"); p.lookX = f(o, "lookX"); p.lookY = f(o, "lookY"); p.lookW = f(o, "lookW"); p.lookH = f(o, "lookH");
+        p.lookStartX = (float) o.optDouble("lookStartX", p.lookX + p.lookW / 2);
+        p.lookStartY = (float) o.optDouble("lookStartY", p.lookY + p.lookH / 2);
+        p.lookIdleMs = Math.max(0, Math.min(5000, o.optInt("lookIdleMs", 300)));
         p.sensX = f(o, "sensX"); p.sensY = f(o, "sensY");
         p.lookMode = o.optInt("lookMode", 0);            // 舊存檔沒有這一項
         p.touchMs = Math.max(0, Math.min(20, o.optInt("touchMs", 0)));
@@ -128,9 +134,15 @@ final class Store {
             n.menuR = (float) j.optDouble("menuR", .2); n.menuSens = (float) j.optDouble("menuSens", 1);
             n.mode = Math.max(0, Math.min(3, j.optInt("mode", Profile.MODE_HOLD)));
             n.holdMs = Math.max(0, Math.min(5000, j.optInt("holdMs", 0)));
+            n.releaseMs = Math.max(0, Math.min(5000, j.optInt("releaseMs", 0)));
             n.repeatMs = Math.max(Profile.REPEAT_MIN, Math.min(5000, j.optInt("repeatMs", 100)));
             n.radius = Math.max(1, Math.min(255, j.optInt("radius", Profile.RADIUS)));
             n.bagHold = j.optBoolean("bagHold", false);           // APP 2.6.5 新增
+            n.resetLook = j.optBoolean("resetLook", false);
+            n.resetJoy = j.optBoolean("resetJoy", false);
+            n.toggleCur = j.optBoolean("toggleCur", false);
+            n.resetLookMs = Math.max(0, Math.min(5000, j.optInt("resetLookMs", 50)));
+            n.resetJoyMs = Math.max(0, Math.min(5000, j.optInt("resetJoyMs", 50)));
             p.nodes.add(n);
         }
         return p;

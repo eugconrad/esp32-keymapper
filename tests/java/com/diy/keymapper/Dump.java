@@ -103,8 +103,8 @@ public class Dump {
         java.nio.file.Files.write(java.nio.file.Paths.get(a[4]), g.toBytes());
         Profile rg = Profile.fromBytes(g.toBytes());
         check(rg.cursorHold && rg.sprintToggle && rg.cursorSens == 2f && rg.nodes.get(7).type == Profile.BAG && rg.nodes.get(7).bagHold && rg.nodes.get(7).mode == Profile.MODE_HOLD && java.util.Arrays.equals(rg.toBytes(), g.toBytes()));
-        byte[] b5 = g.toBytes().clone(); b5[52 + 7 * 18] = 6; check(Profile.fromBytes(b5) == null);   // 沒有第 6 種
-        check(g.uses(0x2B).contains("按鍵（背包）") && g.uses(0x35).contains("按住顯示游標"));
+        byte[] b5 = g.toBytes().clone(); b5[52 + 7 * 18] = 8; check(Profile.fromBytes(b5) == null);   // нет 8-го типа
+        check(g.uses(0x2B).contains("Клавиша (Рюкзак)") && g.uses(0x35).contains("Удерж. курсор"));
         hand(a[5]);
     }
 

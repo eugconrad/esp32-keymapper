@@ -8,7 +8,7 @@ import android.view.View;
 
 /** 訊號鏈：鍵鼠 → S3-A → S3-B → 手機，每個節點是圓角方塊裡的圖示，下面寫名稱。從手機往回看，第一個斷點畫叉，更上游還不知道的畫虛線。 */
 final class ChainView extends View {
-    private static final String[] NAMES = {"鍵鼠", "S3-A", "S3-B", "手機"};
+    private static final String[] NAMES = {"Ввод", "S3-A", "S3-B", "Телефон"};
     private static final int[] ICONS = {R.drawable.ic_keyboard, R.drawable.ic_chip, R.drawable.ic_chip, R.drawable.ic_phone};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable[] icons = new Drawable[4];

@@ -47,7 +47,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
     }
 
     @Override public void onCursor(int flags, int x, int y) {
-        if ((flags & 1) == 0 || editor != null) { hideCursor(); return; }
+        if ((flags & 1) == 0 || closing != null) { hideCursor(); return; }
         cursorX = x; cursorY = y; cursorFlags = flags;
         if (cursorLayer == null) {
             cursorLayer = new FrameLayout(this);
@@ -110,7 +110,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         @Override public void run() {
             usb.poll();
             sendRotation();
-            usb.send(UsbLink.CURSOR_ENABLE, (byte) (editor == null || closing != null ? 1 : 0));
+            usb.send(UsbLink.CURSOR_ENABLE, (byte) 1);
             usb.send(UsbLink.CURSOR_RATE, (byte) store.cursorFps);
             // 收起動畫期間 editor 還在，但已經送過「結束編輯」，不能再續命，否則 S3-B 會一直停在編輯模式不映射
             if (editor != null && closing == null) usb.send(UsbLink.SET_EDIT, (byte) 1);
@@ -147,9 +147,9 @@ public class OverlayService extends Service implements UsbLink.Listener {
         usb = UsbLink.get(this);
         store = Store.get(this);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.createNotificationChannel(new NotificationChannel("run", "鍵鼠映射", NotificationManager.IMPORTANCE_LOW));
-        startForeground(1, new Notification.Builder(this, "run").setSmallIcon(R.drawable.icon).setContentTitle("鍵鼠映射執行中")
-                .addAction(action("打開/關閉編輯", EDIT, 1)).addAction(action("停止", STOP, 2)).build());
+        nm.createNotificationChannel(new NotificationChannel("run", "Keymapper", NotificationManager.IMPORTANCE_LOW));
+        startForeground(1, new Notification.Builder(this, "run").setSmallIcon(R.drawable.icon).setContentTitle("Keymapper активен")
+                .addAction(action("Редактор", EDIT, 1)).addAction(action("Стоп", STOP, 2)).build());
         showBubble();
         usb.add(this);
         dm.registerDisplayListener(rotation, h);
@@ -201,7 +201,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
 
     private void showBubble() {
         bubble = new BubbleView(this, dp);
-        bubble.setContentDescription("編輯鍵位");
+        bubble.setContentDescription("Редактировать раскладку");
         WindowManager.LayoutParams p = params(1, 1);
         bubble.setOnTouchListener(new View.OnTouchListener() {
             float sx, sy, lx, ly, vx, vy; long lt; int ox, oy; boolean moved;
@@ -274,8 +274,8 @@ public class OverlayService extends Service implements UsbLink.Listener {
         boolean narrow = editSize.x < 620 * dp;
         // 狀態列和導航列在懸浮窗上層，會搶走觸控，所以按鈕要避開
         int top = systemSize("status_bar_height"), bottom = systemSize("navigation_bar_height");
-        if (editSize.x < editSize.y) toast("目前是直屏。橫屏遊戲請先進入遊戲畫面再編輯");
-        else if (usb.webChanged(p)) toast("S3-B 的鍵位在網頁改過，和這裡不同。要用網頁的版本，先在 APP 控制頁按「讀回」");
+        if (editSize.x < editSize.y) toast("Сейчас портретный режим. Для альбомной игры сначала откройте её экран");
+        else if (usb.webChanged(p)) toast("Раскладка на S3-B изменена через веб-интерфейс. Нажмите «Считать» на главном экране, чтобы загрузить её");
 
         history.clear();
         last = snapshot(p);
@@ -287,17 +287,19 @@ public class OverlayService extends Service implements UsbLink.Listener {
         bar = ui.column();
         bar.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout tools = ui.line(), main = ui.line();
-        tools.addView(ui.iconButton(R.drawable.ic_plus, "按鍵", ui.text, () -> addNode(Profile.HOLD)));
-        tools.addView(ui.iconButton(R.drawable.ic_swipe, "滑動", ui.text, () -> addNode(Profile.SWIPE)));
-        tools.addView(ui.iconButton(R.drawable.ic_game, "多功能", ui.text, () -> addNode(Profile.MENU)));
-        tools.addView(ui.iconButton(R.drawable.ic_bag, "背包", ui.text, () -> addNode(Profile.BAG)));
-        tools.addView(ui.iconButton(R.drawable.ic_stick, "輪盤", ui.text, () -> { p.joyOn = true; select(EditorView.JOYSTICK); }));
-        tools.addView(ui.iconButton(R.drawable.ic_eye, "視角", ui.text, () -> { p.lookOn = true; select(EditorView.LOOK); }));
-        undo = ui.iconButton(R.drawable.ic_undo, "復原", ui.text, this::undo);
+        tools.addView(ui.iconButton(R.drawable.ic_plus, "Кнопка", ui.text, () -> addNode(Profile.HOLD)));
+        tools.addView(ui.iconButton(R.drawable.ic_swipe, "Свайп", ui.text, () -> addNode(Profile.SWIPE)));
+        tools.addView(ui.iconButton(R.drawable.ic_game, "Мульти", ui.text, () -> addNode(Profile.MENU)));
+        tools.addView(ui.iconButton(R.drawable.ic_bolt, "Макрос", ui.text, () -> addNode(Profile.MACRO)));
+        tools.addView(ui.iconButton(R.drawable.ic_bag, "Рюкзак", ui.text, () -> addNode(Profile.BAG)));
+        tools.addView(ui.iconButton(R.drawable.ic_cursor, "Своб.", ui.text, () -> addNode(Profile.FREELOOK)));
+        tools.addView(ui.iconButton(R.drawable.ic_stick, "Стик", ui.text, () -> { p.joyOn = true; select(EditorView.JOYSTICK); }));
+        tools.addView(ui.iconButton(R.drawable.ic_eye, "Обзор", ui.text, () -> { p.lookOn = true; select(EditorView.LOOK); }));
+        undo = ui.iconButton(R.drawable.ic_undo, "Отмена", ui.text, this::undo);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         bp.topMargin = top + ui.px(4);
         bp.bottomMargin = bottom + ui.px(4);
-        LinearLayout flip = ui.iconButton(R.drawable.ic_flip, "換邊", ui.text, () -> {
+        LinearLayout flip = ui.iconButton(R.drawable.ic_flip, "Сторона", ui.text, () -> {
             int before = bar.getTop();
             bp.gravity = Gravity.CENTER_HORIZONTAL | ((bp.gravity & Gravity.BOTTOM) == Gravity.BOTTOM ? Gravity.TOP : Gravity.BOTTOM);
             bar.setLayoutParams(bp);
@@ -312,11 +314,11 @@ public class OverlayService extends Service implements UsbLink.Listener {
                 }
             });
         });
-        flip.setContentDescription("把工具列移到畫面另一側");
+        flip.setContentDescription("Переместить панель на другую сторону");
         main.addView(undo);
         main.addView(flip);
-        main.addView(ui.iconButton(R.drawable.ic_close, "關閉", ui.text, () -> closeEditor(true)));
-        Button save = ui.button("保存", true, this::saveAndSend);
+        main.addView(ui.iconButton(R.drawable.ic_close, "Закрыть", ui.text, () -> closeEditor(true)));
+        Button save = ui.button("Сохранить", true, this::saveAndSend);
         GlassView.springy(save);
         LinearLayout.LayoutParams vp = Ui.lp(-2, -2, 0);
         vp.leftMargin = ui.px(6);
@@ -355,7 +357,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         head.setPadding(ui.px(18), ui.px(6), ui.px(6), 0);
         panelTitle = ui.text("", 19, ui.text, true);
         head.addView(panelTitle, Ui.lp(0, -2, 1));
-        head.addView(ui.button("完成", false, () -> select(null)));
+        head.addView(ui.button("Готово", false, () -> select(null)));
         box.addView(head);
         box.addView(panelScroll, Ui.lp(-1, 0, 1));
         panelBox.addView(box, new FrameLayout.LayoutParams(-1, -2));
@@ -408,7 +410,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         if (editor == null) return;
         if (closing != null) { if (!animate) finishClose(false); return; }
         store.save();
-        if (usb.boardKnown() && !usb.onBoard(store.current())) toast("修改已存在手機，還沒寫入 S3-B。按「保存」才會生效");
+        if (usb.boardKnown() && !usb.onBoard(store.current())) toast("Изменения сохранены на телефоне. Нажмите «Сохранить» для записи в S3-B");
         usb.send(UsbLink.SET_EDIT, (byte) 0);
         capture = null;
         closing = editor;
@@ -553,7 +555,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         View v = in ? closing : editor;
         android.graphics.RuntimeShader s;
         try { s = new android.graphics.RuntimeShader(DROP); }
-        catch (RuntimeException e) { android.util.Log.w("OverlayService", "水滴著色器無法使用", e); return false; }
+        catch (RuntimeException e) { android.util.Log.w("OverlayService", "Drop shader unavailable", e); return false; }
         WindowManager.LayoutParams bp = (WindowManager.LayoutParams) bubble.getLayoutParams();
         int[] at = new int[2];
         v.getLocationOnScreen(at);
@@ -610,7 +612,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         boolean portrait = editSize.x < editSize.y;
         if (portrait && p.screenW > p.screenH && android.os.SystemClock.elapsedRealtime() > confirmUntil) {
             confirmUntil = android.os.SystemClock.elapsedRealtime() + 5000;
-            toast("這套鍵位是橫屏用的。要改成直屏用，請在 5 秒內再按一次保存");
+            toast("Раскладка для альбомного режима. Для сохранения в портретном нажмите ещё раз в течение 5 сек");
             return;
         }
         commit();
@@ -620,22 +622,22 @@ public class OverlayService extends Service implements UsbLink.Listener {
         p.rotation = display.getRotation();
         last = snapshot(p);                              // 螢幕方向不算一步可復原的修改
         store.save();
-        if (!usb.connected()) { toast("鍵位已存在手機，但 S3-B 未連接，還沒寫入"); return; }
+        if (!usb.connected()) { toast("Сохранено на телефоне, но S3-B не подключена"); return; }
         waitingResult = true;
         usb.sendProfile(p);
-        h.postDelayed(() -> { if (waitingResult) { waitingResult = false; toast("S3-B 沒有回應，請再按一次保存"); } }, 2000);
+        h.postDelayed(() -> { if (waitingResult) { waitingResult = false; toast("S3-B не отвечает, нажмите «Сохранить» ещё раз"); } }, 2000);
     }
 
     @Override public void onProfileResult(int r) {
         if (!waitingResult) return;
         waitingResult = false;
-        toast(r == 1 ? "已寫入 S3-B" : r == 2 ? "已套用，但 S3-B 存檔失敗，斷電後會丟失"
-                : store.current().hasBag() ? "S3-B 固件太舊，不認得背包鍵：請到 APP「燒錄」更新 B 的固件" : "S3-B 拒絕了這份鍵位");
+        toast(r == 1 ? "Записано в S3-B" : r == 2 ? "Применено, но ошибка записи во flash S3-B"
+                : store.current().hasBag() ? "Старая прошивка S3-B не поддерживает «Рюкзак» — обновите её" : "S3-B отклонила раскладку");
     }
 
     private void addNode(int type) {
         Profile p = store.current();
-        if (p.nodes.size() >= Profile.MAX_NODES) { toast("最多 " + Profile.MAX_NODES + " 個按鍵"); return; }
+        if (p.nodes.size() >= Profile.MAX_NODES) { toast("Максимум " + Profile.MAX_NODES + " кнопок"); return; }
         Profile.Node n = new Profile.Node(type, 0, .5f, .5f);
         p.nodes.add(n);
         select(n);
@@ -695,93 +697,123 @@ public class OverlayService extends Service implements UsbLink.Listener {
         lp.gravity = Gravity.CENTER_VERTICAL | side;
         panelBox.setLayoutParams(lp);
         if (!was || side != panelSide) { panelSide = side; panelShow.then(null).snap(0); panelShow.to(1); }
-        panelTitle.setText(item instanceof Profile.Node ? "按鍵" : item == EditorView.JOYSTICK ? "移動輪盤" : item == EditorView.CURSOR ? "游標" : "視角");
+        panelTitle.setText(item instanceof Profile.Node ? "Кнопка" : item == EditorView.JOYSTICK ? "Стик движения" : item == EditorView.CURSOR ? "Курсор" : "Обзор");
         float screenH = editSize.y;
 
         if (item instanceof Profile.Node) {
             Profile.Node n = (Profile.Node) item;
-            Button key = keyField("按鍵", n.code, c -> n.code = c);
-            ui.segments(panel, "觸發方式", new String[]{"按住", "切換", "滑動", "多功能", "背包"}, n.type - 1,
-                    k -> { n.type = k + 1; canvas.invalidate(); commit(); h.post(() -> { if (canvas != null && canvas.selected == n) showPanel(n); }); });
-            ui.note(panel, n.type == Profile.MENU ? "短按：點一下這個位置。長按：手指按住不放，用鼠標拖向要選的東西（像武器輪盤），放開按鍵就選取。"
-                    : n.type == Profile.BAG ? (n.bagHold ? "按住按鍵：點「開」打開背包，同時叫出遊戲游標。放開按鍵：點「關」關閉背包，游標一起收起。" : "按一下：點「開」打開背包，同時叫出遊戲游標。再按一下：點「關」關閉背包，游標一起收起。")
-                      + "把「開」對準遊戲的背包按鈕，「關」對準背包畫面裡的關閉按鈕。"
-                    : "按住：跟著按鍵按下和放開。切換：按一下按住，再按一下放開。滑動：從按鍵滑到藍色圓點。多功能：短按點擊，長按用鼠標選擇。", ui.sub);
+            Button key = keyField("Клавиша", n.code, c -> n.code = c);
             Runnable again = () -> h.post(() -> { if (canvas != null && canvas.selected == n) showPanel(n); });
+            ui.segments(panel, "Тип действия", new String[]{"Удерж.", "Перекл.", "Свайп", "Мульти"}, n.type <= 4 ? n.type - 1 : -1,
+                    k -> { n.type = k + 1; canvas.invalidate(); commit(); again.run(); });
+            ui.segments(panel, "Доп. типы", new String[]{"Рюкзак", "Макрос", "Своб.обзор"}, n.type >= 5 ? n.type - 5 : -1,
+                    k -> { n.type = k + 5; canvas.invalidate(); commit(); again.run(); });
+            ui.note(panel, n.type == Profile.MENU ? "Удержание: сразу переводит мышь в управление пальцем внутри пунктирного круга; отпускание — убирает палец."
+                    : n.type == Profile.FREELOOK ? "Свободный обзор: при нажатии сразу двигает палец от центра кнопки по всему экрану; при отпускании убирает палец."
+                    : n.type == Profile.MACRO ? "Макрос из 2 касаний: при нажатии тапает точку 1, ждёт заданную паузу и тапает точку 2 (1 раз за нажатие)."
+                    : n.type == Profile.BAG ? (n.bagHold ? "Удержание: нажимает «Откр» и показывает курсор. Отпускание: нажимает «Выкл» и скрывает курсор." : "Нажатие: нажимает «Откр» и показывает курсор. Повторное нажатие: нажимает «Выкл» и скрывает курсор.")
+                      + " Совместите «Откр» с кнопкой рюкзака, а «Выкл» — с крестиком закрытия."
+                    : "Удерж.: пока нажата клавиша. Перекл.: нажал — держит, нажал — отпустил. Свайп: проводит к синей точке.", ui.sub);
             boolean wheel = n.code == 0xF5 || n.code == 0xF6;
             if (n.type == Profile.BAG)
-                ui.segments(panel, "打開方式", new String[]{"按一下切換", "按住打開"}, n.bagHold ? 1 : 0, k -> { n.bagHold = k == 1; commit(); again.run(); });
+                ui.segments(panel, "Режим рюкзака", new String[]{"Переключение", "Удержание"}, n.bagHold ? 1 : 0, k -> { n.bagHold = k == 1; commit(); again.run(); });
+            if (n.type == Profile.MACRO) {
+                ui.slider(panel, "Задержка между 1 и 2", "%.0f ms", n.holdMs, 20, 2000, false, v -> n.holdMs = Math.round(v / 10) * 10, this::commit);
+            }
             if (n.type == Profile.HOLD && !wheel) {
-                ui.segments(panel, "按下後", new String[]{"按住", "點後按住", "連點", "放開才點"}, n.mode,
+                ui.segments(panel, "При нажатии", new String[]{"Удерж.", "Тап+удерж.", "Турбо", "По отпуску"}, n.mode,
                         k -> { n.mode = k; commit(); again.run(); });
                 ui.note(panel, MODE_NOTES[n.mode], ui.sub);
                 if (n.mode == Profile.MODE_REPEAT)
-                    ui.slider(panel, "連點間隔", "%.0f ms", n.repeatMs, Profile.REPEAT_MIN, 1000, true, v -> n.repeatMs = Math.round(v), this::commit);
+                    ui.slider(panel, "Интервал повтора", "%.0f ms", n.repeatMs, Profile.REPEAT_MIN, 1000, true, v -> n.repeatMs = Math.round(v), this::commit);
                 if (n.mode != Profile.MODE_TAP_RELEASE) {
-                    ui.slider(panel, "按住多久才生效", "%.0f ms", n.holdMs, 0, 1000, false, v -> n.holdMs = Math.round(v / 10) * 10, this::commit);
-                    ui.note(panel, "按住超過這個時間才開始動作，提早放開就不算。0 = 立刻。", ui.sub);
+                    ui.slider(panel, "Задержка нажатия", "%.0f ms", n.holdMs, 0, 2000, false, v -> n.holdMs = Math.round(v / 10) * 10, this::commit);
+                    ui.note(panel, "Если отпустить клавишу раньше этой задержки — касание отменится. 0 = мгновенно.", ui.sub);
+                }
+                if (n.mode == Profile.MODE_HOLD || n.mode == Profile.MODE_TAP_PRESS) {
+                    ui.slider(panel, "Задержка отпускания", "%.0f ms", n.releaseMs, 0, 2000, false, v -> n.releaseMs = Math.round(v / 10) * 10, this::commit);
                 }
             }
             float shortSide = Math.min(editSize.x, editSize.y);
-            ui.slider(panel, "按鍵大小", "%.0f dp", n.size * shortSide * 2 / dp, 16, 120, false,
+            ui.slider(panel, "Размер кнопки", "%.0f dp", n.size * shortSide * 2 / dp, 16, 120, false,
                     v -> { n.size = v * dp / 2 / shortSide; canvas.invalidate(); }, this::commit);
-            ui.slider(panel, "落點隨機範圍", "%.0f px", n.radius, 1, 30, false, v -> n.radius = Math.round(v), this::commit);
-            ui.note(panel, "每次按下的位置在按鍵中心這個半徑內隨機，以遊戲畫面像素計算。預設 5。", ui.sub);
-            if (n.type == Profile.MENU) {
-                ui.slider(panel, "選單半徑", "%.0f dp", n.menuR * screenH / dp, 30, 400, false,
-                        v -> { n.menuR = v * dp / screenH; canvas.invalidate(); }, this::commit);
-                ui.slider(panel, "選單靈敏度", "%.2f", n.menuSens, .2f, 5, true, v -> n.menuSens = v, this::commit);
-                ui.note(panel, "虛線圓是長按後手指能移動的範圍，手指不會超出這個圓。", ui.sub);
+            ui.slider(panel, "Разброс касания", "%.0f px", n.radius, 1, 30, false, v -> n.radius = Math.round(v), this::commit);
+            ui.note(panel, "Случайное смещение точки нажатия в пикселях от центра (анти-детект). По умолчанию 5.", ui.sub);
+            if (n.type == Profile.MENU || n.type == Profile.FREELOOK) {
+                if (n.type == Profile.MENU) {
+                    ui.slider(panel, "Радиус колеса", "%.0f dp", n.menuR * screenH / dp, 30, 400, false,
+                            v -> { n.menuR = v * dp / screenH; canvas.invalidate(); }, this::commit);
+                    ui.note(panel, "Пунктирный круг ограничивает максимальный ход пальца при выборе сектора.", ui.sub);
+                }
+                ui.slider(panel, "Чувствительность обзора", "%.2f", n.menuSens, .2f, 5, true, v -> n.menuSens = v, this::commit);
             }
-            remove("刪除這個按鍵", () -> p.nodes.remove(n));
+            ui.toggle(panel, "Сброс пальца камеры", "При нажатии клавиши отпускает палец камеры и возвращает его через заданную паузу.", n.resetLook,
+                    v -> { n.resetLook = v; commit(); again.run(); });
+            if (n.resetLook)
+                ui.slider(panel, "Пауза возврата камеры", "%.0f ms", n.resetLookMs, 0, 1000, false, v -> n.resetLookMs = Math.round(v / 10) * 10, this::commit);
+            ui.toggle(panel, "Сброс пальца джойстика", "При нажатии клавиши отпускает джойстик и нажимает снова через заданную паузу.", n.resetJoy,
+                    v -> { n.resetJoy = v; commit(); again.run(); });
+            if (n.resetJoy)
+                ui.slider(panel, "Пауза возврата джойстика", "%.0f ms", n.resetJoyMs, 0, 1000, false, v -> n.resetJoyMs = Math.round(v / 10) * 10, this::commit);
+            ui.toggle(panel, "Переключить курсор мыши", "При нажатии клавиши включает или выключает виртуальный курсор.", n.toggleCur,
+                    v -> { n.toggleCur = v; commit(); });
+            remove("Удалить кнопку", () -> p.nodes.remove(n));
             if (n.code == 0) key.performClick();          // 新按鍵直接等待綁定
         } else if (item == EditorView.JOYSTICK) {
-            String[] names = {"上", "左", "下", "右"};
+            String[] names = {"Вверх", "Влево", "Вниз", "Вправо"};
             for (int i = 0; i < 4; i++) { int k = i; keyField(names[i], p.joyCodes[i], c -> p.joyCodes[k] = c); }
-            ui.slider(panel, "輪盤大小", "%.0f dp", p.joyR * screenH * 2 / dp, 60, 600, false,
+            ui.slider(panel, "Размер стика", "%.0f dp", p.joyR * screenH * 2 / dp, 60, 600, false,
                     v -> { p.setJoyR(Math.max(.04f, Math.min(.4f, v * dp / 2 / screenH))); canvas.invalidate(); }, this::commit);
-            ui.toggle(panel, "Shift 奔跑", "先把綠圈對準遊戲輪盤，再上下拖動奔跑鈕對準遊戲的奔跑圖示。" + (p.sprintToggle ? "按一下 Shift 開啟奔跑，之後往前（含左前、右前）都會跑，停下來再走也一樣；再按一下 Shift 關閉。" : "按住 Shift 和前進鍵奔跑。"), p.sprintOn,
+            ui.toggle(panel, "Бег на Shift", "Совместите зелёный круг со стиком в игре, а кнопку бега перетащите на иконку спринта. " + (p.sprintToggle ? "Нажмите Shift для включения/выключения бега при движении вперёд." : "Удерживайте Shift + вперёд для бега."), p.sprintOn,
                     v -> { p.sprintOn = v; canvas.invalidate(); commit(); h.post(() -> { if (canvas != null) showPanel(EditorView.JOYSTICK); }); });
             if (p.sprintOn) {
-                ui.segments(panel, "奔跑方式", new String[]{"按住 Shift", "按一下切換"}, p.sprintToggle ? 1 : 0,
+                ui.segments(panel, "Режим бега", new String[]{"Удерживать Shift", "Переключать"}, p.sprintToggle ? 1 : 0,
                         k -> { p.sprintToggle = k == 1; commit(); h.post(() -> { if (canvas != null) showPanel(EditorView.JOYSTICK); }); });
-                ui.slider(panel, "奔跑鈕大小", "%.0f dp", p.sprintR() * screenH * 2 / dp, 20, 240, false,
+                ui.slider(panel, "Размер кнопки бега", "%.0f dp", p.sprintR() * screenH * 2 / dp, 20, 240, false,
                         v -> { p.sprintSize = Math.max(.012f, Math.min(.3f, v * dp / 2 / screenH)); canvas.invalidate(); }, this::commit);
-                ui.note(panel, "輪盤和奔跑鈕分開調大小，也可以拖兩個圓右邊的藍點。只用來對準遊戲圖示，奔跑時手指一樣推到奔跑鈕中心。", ui.sub);
-                ui.slider(panel, "奔跑時斜向角度", "%.0f°", p.sprintAngle, 0, 80, false, v -> p.sprintAngle = Math.round(v), this::commit);
-                ui.note(panel, "奔跑中按左或右鍵，手指繞輪盤中心往側邊轉這個角度。斜跑時停下來，就調小一點。", ui.sub);
+                ui.note(panel, "Размеры кругов задаются раздельно (можно тянуть за синие точки справа). При беге палец ведётся точно в центр кнопки бега.", ui.sub);
+                ui.slider(panel, "Угол при диагонали", "%.0f°", p.sprintAngle, 0, 80, false, v -> p.sprintAngle = Math.round(v), this::commit);
+                ui.note(panel, "Угол отклонения при нажатии «влево/вправо» во время бега. Если персонаж останавливается — уменьшите угол.", ui.sub);
             }
-            ui.toggle(panel, "輪盤位置隨機", "給浮動輪盤的遊戲用：每次按下方向鍵，輪盤中心在虛線框內隨機。固定輪盤的遊戲不要開，按到圈外會沒反應。", p.joyRangeOn,
+            ui.toggle(panel, "Случайный центр стика", "Для игр с плавающим стиком: центр выбирается случайно внутри пунктирной рамки. Не включайте для фиксированного стика.", p.joyRangeOn,
                     v -> { p.joyRangeOn = v; if (v) p.fitRange(); canvas.invalidate(); commit();
                            h.post(() -> { if (canvas != null) showPanel(EditorView.JOYSTICK); }); });
-            if (p.joyRangeOn) ui.note(panel, "拖動虛線框移動，拖右下角的點改大小。框比輪盤小時，輪盤固定在框的中心。", ui.sub);
-            remove("移除移動輪盤", () -> p.joyOn = false);
+            if (p.joyRangeOn) ui.note(panel, "Перетащите пунктирную рамку, размер меняется за правый нижний угол.", ui.sub);
+            remove("Удалить стик", () -> p.joyOn = false);
         } else if (item == EditorView.CURSOR) {
-            ui.note(panel, (p.cursorHold ? "按住「" + Keys.name(p.toggleCode) + "」顯示遊戲游標，放開就隱藏。" : "按「" + Keys.name(p.toggleCode) + "」顯示遊戲游標，再按一次隱藏。")
-                    + "游標每次都從這個十字出現，拖動十字可以改位置。按鍵和呼出方式在 APP 的「設定」更改。", ui.text);
-            ui.slider(panel, "游標靈敏度", "%.2f", p.cursorSens, .3f, 3.5f, true, v -> p.cursorSens = Profile.snapCursorSens(v), this::commit);
-            ui.note(panel, "1.00 = 滑鼠移動多少，游標就在手機畫面上走多少像素。每個遊戲分開設定。iPhone 模式的系統指標不受這個影響，要在 iPhone「輔助觸控」裡調追蹤速度。", ui.sub);
-            Button center = ui.button("放回畫面中心", false, () -> { p.cursorX = p.cursorY = .5f; canvas.invalidate(); commit(); });
+            ui.note(panel, (p.cursorHold ? "Удерживайте «" + Keys.name(p.toggleCode) + "» для показа курсора." : "Нажмите «" + Keys.name(p.toggleCode) + "» чтобы показать/скрыть курсор.")
+                    + " Курсор всегда появляется из этого перекрестия (его можно перетащить). Клавиша и режим меняются в настройках.", ui.text);
+            ui.slider(panel, "Чувствительность курсора", "%.2f", p.cursorSens, .3f, 3.5f, true, v -> p.cursorSens = Profile.snapCursorSens(v), this::commit);
+            ui.note(panel, "1.00 = перемещение 1:1 с мышью. Настраивается отдельно для каждой игры (для iOS скорость задаётся в AssistiveTouch).", ui.sub);
+            Button center = ui.button("В центр экрана", false, () -> { p.cursorX = p.cursorY = .5f; canvas.invalidate(); commit(); });
             LinearLayout.LayoutParams lp2 = Ui.lp(-1, -2, 0);
             lp2.topMargin = ui.px(10);
             panel.addView(center, lp2);
         } else {
-            ui.lookSettings(panel, p, this::commit);
-            remove("移除視角區域", () -> p.lookOn = false);
+            ui.lookSettings(panel, p, () -> {
+                commit();
+                h.post(() -> { if (canvas != null && canvas.selected == EditorView.LOOK) showPanel(EditorView.LOOK); });
+            });
+            ui.note(panel, "Точку «Старт» (начало касания камеры) можно перетащить в редакторе.", ui.sub);
+            Button center = ui.button("Старт в центр зоны", false, () -> { p.lookStartX = p.lookX + p.lookW / 2; p.lookStartY = p.lookY + p.lookH / 2; canvas.invalidate(); commit(); });
+            LinearLayout.LayoutParams lp2 = Ui.lp(-1, -2, 0);
+            lp2.topMargin = ui.px(10);
+            panel.addView(center, lp2);
+            remove("Удалить зону обзора", () -> p.lookOn = false);
         }
         panelScroll.scrollTo(0, 0);
     }
 
     private static final String[] MODE_NOTES = {
-        "按鍵按下時手指按住，放開就抬起。",
-        "按下先點一下，再按住到放開。適合要點兩下並按住的按鈕。",
-        "按住期間一直點，放開就停。",
-        "按住時不動作，放開按鍵時才點一下。",
+        "Палец удерживается, пока нажата клавиша.",
+        "Сначала делает короткий тап, затем удерживает до отпускания.",
+        "Многократно нажимает, пока клавиша удерживается.",
+        "Срабатывает одиночным нажатием только в момент отпускания клавиши.",
     };
 
     /** 可以復原，所以不再跳確認視窗。 */
     private void remove(String name, Runnable r) {
-        Button b = ui.button(name, false, () -> { r.run(); select(null); toast("已移除，按「復原」可以找回"); });
+        Button b = ui.button(name, false, () -> { r.run(); select(null); toast("Удалено — можно вернуть кнопкой «Отмена»"); });
         b.setTextColor(ui.danger);
         LinearLayout.LayoutParams lp = Ui.lp(-1, -2, 0);
         lp.topMargin = lp.bottomMargin = ui.px(12);
@@ -804,7 +836,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
             java.util.List<String> u = store.current().uses(now[0]);
             b.setText(name + "　" + Keys.name(now[0]));
             b.setTextColor(ui.text);
-            note.setText("⚠ 同時用於：" + String.join("、", u));
+            note.setText("⚠ Также назначено: " + String.join(", ", u));
             note.setVisibility(u.size() > 1 ? View.VISIBLE : View.GONE);
         };
         show.run();
@@ -814,7 +846,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
             endCapture();
             if (again) return;                           // 再點一次取消
             captureButton = b;
-            b.setText(name + "　請按鍵盤或點選");
+            b.setText(name + "  Нажмите клавишу или выберите");
             b.setTextColor(ui.accent);
             capture = c -> { set.accept(c); now[0] = c; endCapture(); canvas.invalidate(); commit(); };
             picker = keyPicker();
@@ -833,7 +865,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
 
     private View keyPicker() {
         LinearLayout all = ui.column();
-        ui.note(all, "鼠標左鍵要用來操作畫面，只能在這裡點選。", ui.sub);
+        ui.note(all, "Левая кнопка мыши (LMB) используется для интерфейса — её можно выбрать только здесь.", ui.sub);
         for (Map.Entry<String, int[]> g : Keys.GROUPS.entrySet()) {
             TextView t = ui.text(g.getKey(), 14, ui.sub, true);
             t.setPadding(0, ui.px(8), 0, ui.px(2));
@@ -864,7 +896,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
 
     private void showStatus() {
         boolean unsaved = usb.boardKnown() && !usb.onBoard(store.current());
-        String t = (usb.links() < 3 ? usb.describe() : "") + (unsaved ? (usb.links() < 3 ? "\n" : "") + "有修改還沒保存到 S3-B" : "");
+        String t = (usb.links() < 3 ? usb.describe() : "") + (unsaved ? (usb.links() < 3 ? "\n" : "") + "Есть несохранённые изменения (не записано в S3-B)" : "");
         status.setText(t);
         status.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
     }
