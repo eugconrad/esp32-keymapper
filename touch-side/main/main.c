@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -17,6 +18,7 @@
 #include "esp_timer.h"
 #include "nvs_flash.h"
 #include "applink.h"
+#include "disp.h"
 #include "kmlink.h"
 #include "mapper.h"
 #include "usb.h"
@@ -30,6 +32,9 @@ typedef struct {
     kmlink_state_t state;
     uint32_t last_ms;
     uint32_t max_gap;               // 診斷：兩幀之間的最長間隔，讀取後歸零
+    uint32_t rx_bytes;
+    uint32_t rx_frames;
+    uint8_t last_rx[5];
     bool seen;
 } source_t;
 
@@ -409,10 +414,14 @@ static void rx_task(void *arg)
         uart_get_buffered_data_len(s->port, &avail);
         if (avail > sizeof buf - 1) avail = sizeof buf - 1;
         if (avail) n += uart_read_bytes(s->port, buf + 1, avail, 0);
+        s->rx_bytes += (uint32_t)n;
         for (int i = 0; i < n; i++) {
+            memmove(s->last_rx, s->last_rx + 1, 4);
+            s->last_rx[4] = buf[i];
             if (from_pc) cmd_feed(&cmd, buf[i]);
             kmlink_state_t st;
             if (!kmlink_feed(&s->rx, buf[i], &st)) continue;
+            s->rx_frames++;
             portENTER_CRITICAL(&src_lock);
             uint32_t t = now_ms();
             if (s->seen && t - s->last_ms > s->max_gap) s->max_gap = t - s->last_ms;
@@ -515,7 +524,7 @@ static void map_task(void *arg)
         if (edit_src & EDIT_WEB && (int32_t)(now - web_edit_ms) > 3000) set_edit(edit_src & ~EDIT_WEB);   // 網頁關掉了
         uint32_t heard = now - cursor_request_ms;
         // iOS 的游標是系統指標，不用懸浮窗
-        mapper.cursor_enabled = (usb_ios() || (cursor_requested && heard < 3000)) && raw_len && !edit_mode;
+        mapper.cursor_enabled = (usb_ios() || (cursor_requested && heard < 3000)) && raw_len;
         if (enabled && !mapper.cursor_enabled && cursor_requested && heard >= 3000) diag_app_gaps++;
         enabled = mapper.cursor_enabled;
         if (!usb_ios() && (!cursor_requested || heard >= 10000)) mapper.cursor_on = false;   // 懸浮窗真的關了；短暫失聯只先藏起來
@@ -540,11 +549,13 @@ static void map_task(void *arg)
             uint8_t toggle = profile.toggle_code;
             profile.toggle_code = CODE_NONE;
             mapper.game_mode = false;
+            mapper.cursor_edit = true;
             int32_t w = mapper.mouse_wheel;
             mapper_step(&mapper, &profile, &in, now);
             profile.toggle_code = toggle;
             report_keys(&in, mapper.mouse_wheel - w);
         } else {
+            mapper.cursor_edit = false;
             mapper_step(&mapper, &profile, &in, now);
         }
         if (usb_ios()) {                         // 墊底手指（網頁設定的位置，換算成手機直放座標）
@@ -575,8 +586,31 @@ static void map_task(void *arg)
     }
 }
 
+static volatile uint32_t disp_touch_hz;
+
+static void disp_poll(disp_stats_t *out)
+{
+    out->usb_mounted = usb_mounted();
+    out->usb_ios = usb_ios();
+    xSemaphoreTake(lock, portMAX_DELAY);
+    out->app_active = cursor_requested && now_ms() - cursor_request_ms < 3000;
+    xSemaphoreGive(lock);
+    out->active_src = active_src;
+    out->flags = app_on_flags();
+    out->rx_bytes = sources[1].rx_bytes;
+    out->rx_frames = sources[1].rx_frames;
+    out->crc_errors = sources[1].rx.crc_errors;
+    memcpy(out->last_rx, sources[1].last_rx, 5);
+    out->touch_hz = disp_touch_hz;
+}
+
 void app_main(void)
 {
+    // Cardputer: keep IR LED high-Z (GPIO44); LCD backlight (GPIO38) is managed by disp.c
+    gpio_reset_pin(GPIO_NUM_44);
+    gpio_set_direction(GPIO_NUM_44, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(GPIO_NUM_44, GPIO_FLOATING);
+
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -607,12 +641,11 @@ void app_main(void)
     usb_init(ios);
     ESP_LOGI(TAG, "輸出模式：%s", ios ? "iOS（滑鼠+觸控板，手機要開「輔助使用 → 縮放」）" : "Android（觸控螢幕）");
     applink_start();
-    open_uart(&sources[0], KMLINK_BAUD, 17, 18);
-    // COM 口和 A 板線路一樣用 2 Mbps：Windows 程式從這裡送鍵鼠。開機前的 ROM、bootloader 訊息仍是 115200，
-    // 之後的日誌（含下面的狀態行）都變成 2 Mbps，看日誌要用 idf.py monitor -b 2000000
-    open_uart(&sources[1], KMLINK_BAUD, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    // Cardputer: no S3-A board, only COM/Grove UART0 on GPIO1 (TX) / GPIO2 (RX)
+    open_uart(&sources[1], KMLINK_BAUD, 1, 2);
     xTaskCreatePinnedToCore(map_task, "map", 4096, NULL, 11, NULL, 1);
     web_start();                            // 映射先跑起來，Wi-Fi 開機要一點時間
+    disp_start(disp_poll);
 
     uint32_t last = 0;
     for (int tick = 0;; tick++) {
@@ -628,16 +661,18 @@ void app_main(void)
         if (tick & 1) continue;
         uint32_t n = usb_touch_reports(), busy, gap, downs;
         usb_touch_stats(&busy, &gap, &downs);
+        disp_touch_hz = n - last;
+        const int diag_src = active_src >= 0 ? active_src : 1;
         portENTER_CRITICAL(&src_lock);
-        uint32_t in_gap = sources[0].max_gap;
-        sources[0].max_gap = 0;
+        uint32_t in_gap = sources[diag_src].max_gap;
+        sources[diag_src].max_gap = 0;
         portEXIT_CRITICAL(&src_lock);
         uint32_t lg = loop_gap;
         loop_gap = 0;
         // 有觸控時每秒一行，用來分辨卡頓出在哪一段：鍵鼠輸入 -> 映射 -> USB -> 手機
         if (n != last) ESP_LOGI(TAG, "觸控 %lu 次/秒（限 %u ms），最長間隔 %lu ms，USB 忙 %lu，新按下 %lu｜鍵鼠幀最長間隔 %lu ms，CRC 錯 %lu｜映射迴圈最長 %lu ms",
                                 (unsigned long)(n - last), usb_ios() ? IOS_TOUCH_MS : profile.touch_ms ? profile.touch_ms : TOUCH_MS_DEFAULT, (unsigned long)gap, (unsigned long)busy, (unsigned long)downs,
-                                (unsigned long)in_gap, (unsigned long)sources[0].rx.crc_errors, (unsigned long)lg);
+                                (unsigned long)in_gap, (unsigned long)sources[diag_src].rx.crc_errors, (unsigned long)lg);
         last = n;
     }
 }

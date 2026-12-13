@@ -30,7 +30,8 @@
 #define KEY_RING     64
 #define BOOT_GPIO    0           // 開發板的 BOOT 鍵；開機後可當普通按鍵，只有插電時按住才會進燒錄模式
 #define IDLE_OFF_MS  (5 * 60 * 1000)
-static const int LED_GPIO[] = {38, 48};   // 開發板的 RGB 燈：DevKitC-1 v1.1 在 38，v1.0 在 48，兩個都驅動
+static const int LED_GPIO[] = {21};         // Cardputer SK6812 RGB LED (GPIO38 is LCD backlight!)
+#define LED_COUNT ((int)(sizeof(LED_GPIO) / sizeof(LED_GPIO[0])))
 
 static const char *TAG = "web";
 
@@ -279,7 +280,7 @@ static esp_err_t post_off(httpd_req_t *r)
 
 // ---------------------------------------------------------------- 燈和 BOOT 鍵
 
-static rmt_channel_handle_t led_ch[2];
+static rmt_channel_handle_t led_ch[LED_COUNT];
 static rmt_encoder_handle_t led_enc;
 
 static void led_init(void)
@@ -291,7 +292,7 @@ static void led_init(void)
         .flags.msb_first = 1,
     };
     if (rmt_new_bytes_encoder(&e, &led_enc) != ESP_OK) return;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < LED_COUNT; i++) {
         const rmt_tx_channel_config_t c = {.gpio_num = LED_GPIO[i], .clk_src = RMT_CLK_SRC_DEFAULT,
                                            .resolution_hz = 10 * 1000 * 1000, .mem_block_symbols = 48, .trans_queue_depth = 2};
         if (rmt_new_tx_channel(&c, &led_ch[i]) == ESP_OK) rmt_enable(led_ch[i]);
@@ -303,7 +304,7 @@ static void led(bool blue)
 {
     const uint8_t grb[3] = {0, 0, blue ? 40 : 0};
     const rmt_transmit_config_t t = {0};
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < LED_COUNT; i++) {
         if (!led_ch[i]) continue;
         rmt_transmit(led_ch[i], led_enc, grb, sizeof grb, &t);
         rmt_tx_wait_all_done(led_ch[i], 50);

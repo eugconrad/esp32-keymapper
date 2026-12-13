@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KMLINK_BAUD          2000000
+#define KMLINK_BAUD          460800
 #define KMLINK_KEEPALIVE_MS  10
 #define KMLINK_TIMEOUT_MS    50      // 接收端超過這個時間沒收到有效幀 = 斷線
 #define KMLINK_FRAME_LEN     22

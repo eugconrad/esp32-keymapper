@@ -17,11 +17,9 @@
 
 #define RID_TOUCH    1
 #define RID_MAXCOUNT 2
-#define RID_MOUSE    1          // 介面 1 內的編號，和觸控介面互不相干
-#define RID_KEYBOARD 2
 #define KEEPALIVE_MS 20
 
-enum { ITF_TOUCH, ITF_MOUSE, ITF_APP, ITF_COUNT };
+enum { ITF_TOUCH, ITF_APP, ITF_COUNT };
 
 #define FINGER \
     0x05, 0x0D, 0x09, 0x22, 0xA1, 0x02,            /* Digitizer / Finger / Logical */ \
@@ -40,20 +38,6 @@ static const uint8_t touch_desc[] = {
     0xC0,
 };
 _Static_assert(MAPPER_SLOTS == 8, "touch_desc 寫死 8 根手指");
-
-static const uint8_t mouse_desc[] = {
-    0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, RID_MOUSE, 0x09, 0x01, 0xA1, 0x00,
-    0x05, 0x09, 0x19, 0x01, 0x29, 0x05, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x05, 0x81, 0x02,
-    0x75, 0x03, 0x95, 0x01, 0x81, 0x03,
-    0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x16, 0x01, 0x80, 0x26, 0xFF, 0x7F, 0x75, 0x10, 0x95, 0x02, 0x81, 0x06,
-    0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,
-    0xC0, 0xC0,
-    0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, RID_KEYBOARD,
-    0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,   /* 修飾鍵 */
-    0x75, 0x08, 0x95, 0x01, 0x81, 0x03,                                                               /* 保留 */
-    0x19, 0x00, 0x2A, 0xFF, 0x00, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x06, 0x81, 0x00,   /* 6 鍵 */
-    0xC0,
-};
 
 typedef struct __attribute__((packed)) {
     struct __attribute__((packed)) { uint8_t tip, id; uint16_t x, y; } c[MAPPER_SLOTS];
@@ -122,11 +106,10 @@ static tusb_desc_device_t device_desc = {
 static char serial[13];         // 晶片 MAC，12 位大寫十六進位，usb_init 開頭填入
 static const char *strings[] = {(const char[]){0x09, 0x04}, "CHY Lab", "Input Bridge", serial, "Config"};
 
-#define CFG_LEN (TUD_CONFIG_DESC_LEN + 2 * TUD_HID_DESC_LEN + TUD_VENDOR_DESC_LEN)
+#define CFG_LEN (TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN + TUD_VENDOR_DESC_LEN)
 static const uint8_t config_desc[] = {
     TUD_CONFIG_DESCRIPTOR(1, ITF_COUNT, 0, CFG_LEN, 0, 250),
     TUD_HID_DESCRIPTOR(ITF_TOUCH, 0, HID_ITF_PROTOCOL_NONE, sizeof(touch_desc), 0x81, 64, 1),
-    TUD_HID_DESCRIPTOR(ITF_MOUSE, 0, HID_ITF_PROTOCOL_NONE, sizeof(mouse_desc), 0x82, 16, 1),
     TUD_VENDOR_DESCRIPTOR(ITF_APP, 4, 0x03, 0x83, 64),
 };
 
@@ -139,8 +122,8 @@ static const uint8_t ios_config_desc[] = {
 
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t itf)
 {
-    if (ios) return ios_desc;
-    return itf == ITF_TOUCH ? touch_desc : mouse_desc;
+    (void)itf;
+    return ios ? ios_desc : touch_desc;
 }
 
 uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t id, hid_report_type_t type, uint8_t *buf, uint16_t len)
@@ -368,19 +351,10 @@ bool usb_send_mouse(uint8_t buttons, int32_t dx, int32_t dy, int32_t wheel)
         prev = buttons;
         return true;
     }
-    if (buttons == prev && !dx && !dy && !wheel) return true;
-    const mouse_report_out_t r = {buttons, clamp(dx, 32767), clamp(dy, 32767), clamp(wheel, 127)};
-    if (!tud_hid_n_ready(ITF_MOUSE) || !tud_hid_n_report(ITF_MOUSE, RID_MOUSE, &r, sizeof r)) return false;
-    prev = buttons;
     return true;
 }
 
 void usb_send_keyboard(const uint8_t report[8])
 {
-    static uint8_t prev[8];
-    if (ios) return;                            // iOS 模式沒有鍵盤
-    if (!tud_mounted()) { memset(prev, 0, sizeof prev); return; }      // 重新插線後手機端沒有按鍵按著
-    if (!memcmp(prev, report, sizeof prev)) return;
-    if (!tud_hid_n_ready(ITF_MOUSE) || !tud_hid_n_report(ITF_MOUSE, RID_KEYBOARD, report, sizeof prev)) return;
-    memcpy(prev, report, sizeof prev);
+    (void)report;
 }
