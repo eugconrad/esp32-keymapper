@@ -5,14 +5,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PROFILE_VERSION    3         // 1 = APP 1.9.4 以前；2 = APP 2.1 以前。舊版本仍可讀
+#define PROFILE_VERSION    4         // 1 = APP 1.9.4 以前；2 = APP 2.1 以前；3 = APP 2.7.x；4 = v4 擴充
 #define PROFILE_MAX_NODES  40
 #define PROFILE_HEADER_V1  36
 #define PROFILE_HEADER_V2  44
-#define PROFILE_HEADER_LEN 52
+#define PROFILE_HEADER_V3  52
+#define PROFILE_HEADER_LEN 60
 #define SPRINT_ANGLE_DEFAULT 45      // 版本 1 沒有這一項
 #define PROFILE_NODE_V2    10        // 版本 1、2 的節點長度
-#define PROFILE_NODE_LEN   18
+#define PROFILE_NODE_V3    18
+#define PROFILE_NODE_LEN   24
 #define PROFILE_MAX_LEN    (PROFILE_HEADER_LEN + PROFILE_MAX_NODES * PROFILE_NODE_LEN)
 #define PROFILE_RADIUS_DEFAULT 5     // 按鍵落點隨機半徑（設定畫面像素），節點寫 0 時用這個
 
@@ -30,6 +32,8 @@ enum {
     NODE_MENU = 4,      // 多功能：短按 = 點擊；長按後鼠標在 (x,y) 為中心的圓內拖動手指，放開選取（像 GTA 武器輪盤）
                         // x2 = 圓的半徑（相對螢幕高度），y2 = 鼠標靈敏度（256 = 1 像素／計數）
     NODE_BAG = 5,       // 背包：第一次按下點 (x,y) 打開，再按一下點 (x2,y2) 關閉，輪流（2026-12-11 起；舊韌體不認，整份鍵位會被拒絕）
+    NODE_MACRO = 6,     // 2-tap macro: tap (x,y), wait hold_ms, tap (x2,y2) once per press
+    NODE_FREELOOK = 7,  // Free look: like NODE_MENU without delay and clamped to full screen
 };
 
 #define PROFILE_TOUCH_MS_MAX 20
@@ -42,6 +46,10 @@ enum {
     NF_HOLD_FIRST  = 8,     // 按住 hold_ms 之後才開始動作，提早放開就什麼都不做
     NF_MASK        = 15,
     NF_BAG_HOLD    = 1,     // 只對背包鍵：按住打開背包、放開關閉（不設 = 按一下切換）。和 NF_TAP_PRESS 同一位，依節點類型解讀
+    NF_RESET_LOOK  = 16,    // Reset look finger on press for reset_look_ms
+    NF_RESET_JOY   = 32,    // Reset joystick finger on press for reset_joy_ms
+    NF_TOGGLE_CUR  = 64,    // Toggle virtual cursor visibility on press
+    NF_COMMON_MASK = 112,   // Flags valid on any node type
 };
 
 // 視角手指到達區域邊緣時怎麼換手
@@ -57,6 +65,9 @@ typedef struct {
     uint8_t flags;                 // NF_*，版本 2 以前為 0
     uint8_t radius;                // 落點隨機半徑（設定畫面像素）
     uint16_t hold_ms, repeat_ms;
+    uint16_t release_ms;           // Delay before lifting finger on key release (NODE_HOLD)
+    uint16_t reset_look_ms;        // Camera reset block duration (ms)
+    uint16_t reset_joy_ms;         // Joystick reset block duration (ms)
 } profile_node_t;
 
 typedef struct {
@@ -70,6 +81,8 @@ typedef struct {
     uint16_t joy_range_x, joy_range_y, joy_range_w, joy_range_h;   // 每次按下時輪盤中心在這個框內隨機（浮動輪盤用）；w = 0 = 固定在 joy_x/joy_y
     uint16_t sprint_percent;       // 奔跑鈕在輪盤正上方多遠，占輪盤半徑的百分比；0 = 不用
     uint16_t look_x, look_y, look_w, look_h;         // 視角區域左上角和大小；w = 0 = 不用
+    uint16_t look_start_x, look_start_y;             // Camera initial touch start point (0..65535)
+    uint16_t look_idle_ms;                           // Auto-lift camera finger after idle (ms); 0 = disabled
     uint16_t sens_x, sens_y;       // 每個鼠標計數移動多少像素，256 = 1 像素
     uint8_t look_mode;             // LOOK_*
     uint16_t cursor_x, cursor_y;   // 游標每次出現的位置

@@ -36,7 +36,7 @@ int main(int c, char **v)
     assert(p.nodes[0].radius == PROFILE_RADIUS_DEFAULT && !p.nodes[0].flags && !p.joy_range_w);
     // 版本 3：輪盤隨機框、觸發方式、落點半徑
     n = rd(v[3], b, sizeof b);
-    assert(b[2] == 3 && n == PROFILE_HEADER_LEN + 7 * PROFILE_NODE_LEN && profile_parse(b, n, &p));
+    assert(b[2] == 3 && n == PROFILE_HEADER_V3 + 7 * PROFILE_NODE_V3 && profile_parse(b, n, &p));
     assert(!profile_parse(b, n - 1, &p) && !profile_parse(b, n + 1, &p) && p.node_count == 7 && p.touch_ms == 4);
     assert(p.joy_range_x == 3277 && p.joy_range_y == 26214 && p.joy_range_w == 19661 && p.joy_range_h == 36044);
     assert(p.nodes[0].flags == NF_REPEAT && p.nodes[0].repeat_ms == 120 && p.nodes[0].radius == 5);
@@ -46,11 +46,11 @@ int main(int c, char **v)
     assert(p.nodes[4].radius == 12 && !p.nodes[4].flags && p.nodes[5].radius == 5);
     assert(p.nodes[6].type == NODE_MENU && p.nodes[6].radius == 20 && p.nodes[6].x2 == 13107 && p.nodes[6].y2 == 384);
     b[43] = 1; assert(!profile_parse(b, n, &p)); b[43] = 0;                       // 步驟序列這一版還不支援
-    b[PROFILE_HEADER_LEN + 17] = 1; assert(!profile_parse(b, n, &p)); b[PROFILE_HEADER_LEN + 17] = 0;
-    b[2] = 4; assert(!profile_parse(b, n, &p)); b[2] = 3;
+    b[PROFILE_HEADER_V3 + 17] = 1; assert(!profile_parse(b, n, &p)); b[PROFILE_HEADER_V3 + 17] = 0;
+    b[2] = 5; assert(!profile_parse(b, n, &p)); b[2] = 3;
     b[48] = b[49] = 0; assert(profile_parse(b, n, &p) && !p.joy_range_w);           // 框寬 0 = 不隨機
     n = rd(v[4], b, sizeof b);
-    assert(n == PROFILE_MAX_LEN && profile_parse(b, n, &p) && p.node_count == PROFILE_MAX_NODES && p.nodes[39].radius == 6);
+    assert(n == PROFILE_HEADER_V3 + PROFILE_MAX_NODES * PROFILE_NODE_V3 && profile_parse(b, n, &p) && p.node_count == PROFILE_MAX_NODES && p.nodes[39].radius == 6);
     // 背包鍵與游標按住才顯示
     n = rd(v[5], b, sizeof b);
     assert(profile_parse(b, n, &p) && p.cursor_hold && p.sprint_toggle && p.cursor_sens == 512 && p.node_count == 8);
@@ -64,7 +64,7 @@ int main(int c, char **v)
     b[42] = 63 << 2 | 1; assert(profile_parse(b, n, &p) && p.cursor_sens == 981 && p.cursor_hold);   // 2^(31/16) ≈ 3.83
     b[42] = 1 << 2; assert(profile_parse(b, n, &p) && p.cursor_sens == 67);
     b[42] = 0xC3;
-    b[PROFILE_HEADER_LEN + 7 * PROFILE_NODE_LEN] = NODE_BAG + 1; assert(!profile_parse(b, n, &p));
+    b[PROFILE_HEADER_V3 + 7 * PROFILE_NODE_V3] = NODE_FREELOOK + 1; assert(!profile_parse(b, n, &p));
     // 輪盤手勢：APP 分析 30 次模擬採樣寫出的模型（見 Dump.java 的 hand）
     {
         static uint8_t hb[HAND_MAX_LEN + 8];

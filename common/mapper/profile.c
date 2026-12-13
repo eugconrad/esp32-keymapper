@@ -20,15 +20,16 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
 {
     if (len < PROFILE_HEADER_V1 || d[0] != 'K' || d[1] != 'M' || d[2] < 1 || d[2] > PROFILE_VERSION) return false;
     uint8_t ver = d[2];
-    size_t head = ver == 1 ? PROFILE_HEADER_V1 : ver == 2 ? PROFILE_HEADER_V2 : PROFILE_HEADER_LEN;
-    size_t node_len = ver >= 3 ? PROFILE_NODE_LEN : PROFILE_NODE_V2;
+    size_t head = ver == 1 ? PROFILE_HEADER_V1 : ver == 2 ? PROFILE_HEADER_V2 : ver == 3 ? PROFILE_HEADER_V3 : PROFILE_HEADER_LEN;
+    size_t node_len = ver >= 4 ? PROFILE_NODE_LEN : ver == 3 ? PROFILE_NODE_V3 : PROFILE_NODE_V2;
     uint8_t n = d[5];
     if (len < head || d[3] > 3 || n > PROFILE_MAX_NODES || len != head + (size_t)n * node_len) return false;
     if (u16(&d[6]) == 0 || u16(&d[8]) == 0) return false;
     if (ver >= 3 && d[43] != 0) return false;                    // 這一版還不會執行步驟序列
+    uint8_t max_type = ver >= 4 ? NODE_FREELOOK : ver >= 2 ? NODE_BAG : NODE_SWIPE;
     for (int i = 0; i < n; i++) {
         const uint8_t *p = &d[head + i * node_len];
-        if (p[0] < NODE_HOLD || p[0] > (ver >= 2 ? NODE_BAG : NODE_SWIPE)) return false;
+        if (p[0] < NODE_HOLD || p[0] > max_type) return false;
         if (ver >= 3 && p[17] != 0) return false;
     }
 
@@ -40,6 +41,9 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         .joy_x = u16(&d[14]), .joy_y = u16(&d[16]), .joy_r = u16(&d[18]),
         .sprint_percent = !d[33] && u16(&d[34]) >= 110 && u16(&d[34]) <= 800 ? u16(&d[34]) : 0,
         .look_x = u16(&d[20]), .look_y = u16(&d[22]), .look_w = u16(&d[24]), .look_h = u16(&d[26]),
+        .look_start_x = (uint16_t)(u16(&d[20]) + u16(&d[24]) / 2),
+        .look_start_y = (uint16_t)(u16(&d[22]) + u16(&d[26]) / 2),
+        .look_idle_ms = 300,
         .sens_x = u16(&d[28]), .sens_y = u16(&d[30]), .look_mode = d[32] <= LOOK_STEADY ? d[32] : LOOK_SINGLE,
         .cursor_x = ver >= 2 ? u16(&d[36]) : 32768, .cursor_y = ver >= 2 ? u16(&d[38]) : 32768,
         .sprint_angle = ver < 2 ? SPRINT_ANGLE_DEFAULT : d[40] <= 80 ? d[40] : 80,
@@ -50,15 +54,25 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         out->joy_range_w = u16(&d[48]); out->joy_range_h = u16(&d[50]);
         if (!out->joy_range_h) out->joy_range_w = 0;
     }
+    if (ver >= 4) {
+        out->look_start_x = u16(&d[52]);
+        out->look_start_y = u16(&d[54]);
+        out->look_idle_ms = u16(&d[56]);
+    }
     for (int i = 0; i < n; i++) {
         const uint8_t *p = &d[head + i * node_len];
         profile_node_t *k = &out->nodes[i];
         *k = (profile_node_t){p[0], p[1], u16(p + 2), u16(p + 4), u16(p + 6), u16(p + 8), .radius = PROFILE_RADIUS_DEFAULT};
         if (ver >= 3) {
-            k->flags = p[10] & NF_MASK;
+            k->flags = p[10] & (NF_MASK | NF_COMMON_MASK);
             if (p[11]) k->radius = p[11];
             k->hold_ms = u16(p + 12);
             k->repeat_ms = u16(p + 14);
+        }
+        if (ver >= 4) {
+            k->release_ms = u16(p + 18);
+            k->reset_look_ms = u16(p + 20);
+            k->reset_joy_ms = u16(p + 22);
         }
     }
     return true;

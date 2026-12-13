@@ -18,6 +18,7 @@ typedef struct {
     bool cursor_enabled;           // 懸浮窗在線，才能顯示游標
     bool cursor_on;                // 切換鍵按出來的游標（懸浮窗短暫失聯時保留，恢復後再顯示）
     bool cursor_fresh;             // 下次出現時回到設定的位置（只有按切換鍵叫出來時）
+    bool cursor_edit;              // 編輯版面時自動啟用虛擬游標
     bool cursor_active, suppress_left, cursor_gap, left_prev, menu_active;
     float cursor_x, cursor_y, cursor_dx, cursor_dy;
     uint32_t cursor_change_ms, cursor_press_ms;
@@ -64,8 +65,9 @@ typedef struct {
     bool look_lifting, look_rejoin, relay;
     uint8_t catchup_steps;                 // 剩餘幾步補完換手期間累積的位移
     uint8_t look_slot;                     // 目前負責視角的手指
+    uint32_t look_block_until, joy_block_until;
     // mx/my：多功能鍵被鼠標拖動的距離（像素）。phase/key_ms/gap_ms：有觸發旗標的按鍵（見 step_flagged）
-    struct { bool pressed, latched; int8_t slot; uint8_t phase, taps; uint32_t start_ms, key_ms, gap_ms; float dx, dy, mx, my; } node[PROFILE_MAX_NODES];
+    struct { bool pressed, latched, releasing; int8_t slot; uint8_t phase, taps; uint32_t start_ms, key_ms, gap_ms, rel_ms; float dx, dy, mx, my; } node[PROFILE_MAX_NODES];
 } mapper_t;
 
 void mapper_init(mapper_t *m);

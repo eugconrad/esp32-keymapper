@@ -24,7 +24,7 @@ int main(void)
 {
     P = (profile_t){.rotation = 1, .toggle_code = 0x35, .screen_w = 2400, .screen_h = 1080,
         .joy_up = 0x1A, .joy_left = 0x04, .joy_down = 0x16, .joy_right = 0x07, .joy_x = F(.18), .joy_y = F(.72), .joy_r = F(.14),
-        .look_x = F(.45), .look_y = F(.15), .look_w = F(.35), .look_h = F(.6), .sens_x = 256, .sens_y = 256, .node_count = 5,
+        .look_x = F(.45), .look_y = F(.15), .look_w = F(.35), .look_h = F(.6), .look_idle_ms = 300, .sens_x = 256, .sens_y = 256, .node_count = 5,
         .cursor_x = F(.5), .cursor_y = F(.5), .sprint_angle = 45,
         .nodes = {{NODE_HOLD, CODE_MOUSE_LEFT, F(.88), F(.62), 0, 0, 0, 0, 0, 0}, {NODE_TOGGLE, CODE_MOUSE_RIGHT, F(.8), F(.4), 0, 0, 0, 0, 0, 0},
                   {NODE_HOLD, 0x2C, F(.92), F(.8), 0, 0, 0, 0, 0, 0}, {NODE_SWIPE, 0x14, F(.5), F(.5), F(.6), F(.7), 0, 0, 0, 0},
@@ -35,7 +35,7 @@ int main(void)
 
     // 搖桿：先按在中心，再推到半徑處；斜向不超過半徑；鬆開即抬起
     reset(); S.keys[0] = 0x1A; step(1);
-    assert(M.touch[0].down && near(M.touch[0].y, .72f + M.joy_dy));
+    assert(M.touch[0].down && near(M.touch[0].y, .72f + M.joy_dy - .25f * .14f));
     step(130); assert(joy_at(0, -1));
     S.keys[1] = 0x07; step(60); assert(joy_at(.7071f, -.7071f));
     S.keys[0] = S.keys[1] = 0; step(1); assert(!M.touch[0].down);
@@ -86,7 +86,7 @@ int main(void)
         int d = n % 6;
         reset(); M.offset_seed = n * 7919u + 1;
         S.keys[0] = dirs[d][0]; S.keys[1] = dirs[d][1]; step(1);
-        assert(M.touch[0].down && M.joy_px == 0 && M.joy_py == 0);
+        assert(M.touch[0].down && near(hypotf(M.joy_px, M.joy_py), .25f));
         float prev = 0, bow = 0; int ms = 0;
         while (1) {
             step(1); ms++;
@@ -103,18 +103,18 @@ int main(void)
         left_bow |= bow < 0; right_bow |= bow > 0;
     }
     printf("輪盤起步：%d..%d ms，側向弧度 %.3f..%.3f R，按下 8 ms 後最多移動 %.3f R\n", tmin, tmax, bmin, bmax, first_move);
-    assert(tmin == 90 && tmax == 120 && bmin > .05f && bmax < .125f && left_bow && right_bow);
+    assert(tmin == 45 && tmax == 65 && bmin > .005f && bmax < .03f && left_bow && right_bow);
     // 起步途中改向：仍不早於 90 ms 到達；中途放開立即抬起，再按又從中心開始
     for (int n = 0; n < 500; n++) {
         reset(); M.offset_seed = n * 7919u + 1;
         S.keys[0] = 0x1A; step(11); S.keys[1] = 0x07;
         int ms = 10;                                              // 按下那一步算 0 ms
         do { step(1); ms++; } while (ms < 200 && hypotf(M.joy_px - .7071f, M.joy_py + .7071f) > 1e-5f);
-        assert(ms >= 90 && ms <= 120);
+        assert(ms >= 45 && ms <= 65);
     }
     S.keys[0] = S.keys[1] = 0; step(1); assert(!M.touch[0].down);
     S.keys[0] = 0x1A; step(40); assert(M.touch[0].down); S.keys[0] = 0; step(1); assert(!M.touch[0].down);
-    S.keys[0] = 0x16; step(1); assert(M.touch[0].down && M.joy_px == 0 && M.joy_py == 0);
+    S.keys[0] = 0x16; step(1); assert(M.touch[0].down && near(hypotf(M.joy_px, M.joy_py), .25f));
 
     // 按住時改向：沿圓弧轉過去（手指一直在輪盤邊上，不切過輪盤裡面）；掉頭才切過中心
     for (int n = 0; n < 50; n++) {
@@ -264,10 +264,10 @@ int main(void)
         if (n % 3 == 1) { assert(settled >= 18 && hypotf((last.x - M.joy_dx - .18f) * 2400, (last.y - M.joy_dy - .72f) * 1080) < .3f); continue; }
         S.mods = 0; S.keys[0] = 0x16; ms = 0;                      // 回程中又按方向鍵：同一觸點接著走，仍至少 90 ms
         do { step(1); ms++; assert(M.touch[0].down); } while (hypotf(M.joy_px, M.joy_py - 1) > 1e-5f && ms < 200);
-        assert(ms >= 90 && ms <= 125);
+        assert(ms >= 45 && ms <= 80);
         S.keys[0] = 0; step(1); assert(!downs());
     }
-    reset(); S.mods = 2; S.keys[0] = 0x1A; step(1); assert(M.joy_px == 0 && M.joy_py == 0); step(130); assert(joy_at(0, -2.8f));   // 一開始就奔跑
+    reset(); S.mods = 2; S.keys[0] = 0x1A; step(1); assert(near(hypotf(M.joy_px, M.joy_py), .25f)); step(130); assert(joy_at(0, -2.8f));   // 一開始就奔跑
     S.keys[0] = 0x16; step(250); assert(joy_at(0, 1)); S.keys[0] = 0x04; step(120); assert(joy_at(-1, 0));                     // 後退、橫移不奔跑
     P.sprint_percent = 800; S.keys[0] = 0x1A; step(400); assert(M.touch[0].y >= 0 && M.touch[0].y < .02f);                    // 不出螢幕
     // 切換奔跑：按一下 Shift 鎖定（放開仍奔跑），再按一下才取消；停下來再走、斜前方也照樣奔跑
@@ -303,8 +303,8 @@ int main(void)
         float jdx = M.joy_dx, jdy = M.joy_dy;
         assert(b.down && j.down);
         assert(hypotf((b.x - P.nodes[0].x / 65535.f)*2400, (b.y - P.nodes[0].y / 65535.f)*1080) <= 5.01f);
-        assert(hypotf((j.x - P.joy_x / 65535.f)*2400, (j.y - P.joy_y / 65535.f)*1080) <= fminf(20, .15f * P.joy_r / 65535.f * 1080) + .01f);
-        joy_far |= hypotf((j.x - P.joy_x / 65535.f)*2400, (j.y - P.joy_y / 65535.f)*1080) > 12;   // 起始點真的會散開，不只是原本的 3 px
+        assert(hypotf((j.x - P.joy_x / 65535.f)*2400, (j.y - (P.joy_y / 65535.f - .25f * P.joy_r / 65535.f))*1080) <= fminf(3, .025f * P.joy_r / 65535.f * 1080) + .01f);
+        joy_far |= hypotf((j.x - P.joy_x / 65535.f)*2400, (j.y - (P.joy_y / 65535.f - .25f * P.joy_r / 65535.f))*1080) > 1.5f;
         if (!i) { first_x = b.x; first_j = j.x; }
         varied |= b.x != first_x; joy_varied |= j.x != first_j;
         step(130);
@@ -558,16 +558,15 @@ int main(void)
     touch_t c0 = M.touch[ms_slot];
     assert(hypotf((c0.x - .6f) * 2400, (c0.y - .5f) * 1080) <= 5.01f);
     step(40); S.keys[0] = 0; step(1); assert(downs() == 0);              // 短按：點一下
-    S.keys[0] = 0x15; S.x += 30; step(1); step(100);
-    assert(M.touch[1].down && !M.menu_active);                           // 按住前 200 ms 鼠標仍是視角
-    step(120); assert(M.menu_active && !M.touch[1].down);
+    S.keys[0] = 0x15; S.x += 30; step(2);
+    assert(M.menu_active && !M.touch[1].down);                           // Immediate menu activation (0 ms delay)
     c0 = M.touch[ms_slot];
     S.x += 20; S.y -= 10; step(1);
     assert(!M.touch[1].down && near((M.touch[ms_slot].x - c0.x) * 2400, 40) && near((M.touch[ms_slot].y - c0.y) * 1080, -20));
     S.x += 4000; step(1);
     float off = hypotf((M.touch[ms_slot].x - .6f - M.node[5].dx) * 2400, (M.touch[ms_slot].y - .5f - M.node[5].dy) * 1080);
     assert(fabsf(off - 108) < 1);                                        // 停在圓周上
-    S.keys[0] = 0; step(1); assert(downs() == 0);
+    S.keys[0] = 0; step(30); assert(downs() == 0);
     step(2); assert(!M.menu_active);
     S.x += 30; step(10); assert(M.touch[1].down);                        // 放開後視角恢復
     P.node_count = 5; S.x = S.y = 0; reset();
@@ -640,7 +639,7 @@ int main(void)
             S.keys[0] = 0x1A; step(1);
             float cx = M.joy_cx, cy = M.joy_cy;
             assert(cx - rx >= .05f - 1e-4f && cx + rx <= .35f + 1e-4f && cy - ry >= .4f - 1e-4f && cy + ry <= .95f + 1e-4f);
-            assert(near(M.touch[0].x, cx + M.joy_dx) && near(M.touch[0].y, cy + M.joy_dy));
+            assert(near(M.touch[0].x, cx + M.joy_dx) && near(M.touch[0].y, cy + M.joy_dy - .25f * .14f));
             step(150); assert(M.joy_cx == cx && M.joy_cy == cy);
             sx += cx; sxx += cx * cx;
             S.keys[0] = 0; step(30); assert(!M.touch[0].down);
