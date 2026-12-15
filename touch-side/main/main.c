@@ -500,6 +500,11 @@ void app_diag(uint32_t out[6])
     out[4] = sources[0].rx.crc_errors; out[5] = diag_a_errors;
 }
 
+static kmlink_state_t disp_in;
+static int16_t disp_prev_x, disp_prev_y;
+static int32_t disp_mdx, disp_mdy;
+static bool disp_have_xy;
+
 static void map_task(void *arg)
 {
     TickType_t wake = xTaskGetTickCount();
@@ -539,6 +544,17 @@ static void map_task(void *arg)
         else if (up && have_session) diag_a_errors += (uint8_t)(errs - a_errs) & 0x3F;
         if (up) { session = in.session; have_session = true; a_errs = errs; }
         link_flags = up ? in.flags : 0;
+        if (up) {
+            disp_in = in;
+            if (disp_have_xy) {
+                disp_mdx += (int16_t)(in.x - disp_prev_x);
+                disp_mdy += (int16_t)(in.y - disp_prev_y);
+            }
+            disp_prev_x = in.x; disp_prev_y = in.y; disp_have_xy = true;
+        } else {
+            memset(&disp_in, 0, sizeof disp_in);
+            disp_have_xy = false;
+        }
         if (!up) {
             bool on = mapper.cursor_on;                  // 短暫斷線後游標還在，不用重按切換鍵
             mapper_release(&mapper);
@@ -590,18 +606,39 @@ static volatile uint32_t disp_touch_hz;
 
 static void disp_poll(disp_stats_t *out)
 {
+    memset(out, 0, sizeof *out);
     out->usb_mounted = usb_mounted();
     out->usb_ios = usb_ios();
-    xSemaphoreTake(lock, portMAX_DELAY);
-    out->app_active = cursor_requested && now_ms() - cursor_request_ms < 3000;
-    xSemaphoreGive(lock);
-    out->active_src = active_src;
-    out->flags = app_on_flags();
-    out->rx_bytes = sources[1].rx_bytes;
-    out->rx_frames = sources[1].rx_frames;
-    out->crc_errors = sources[1].rx.crc_errors;
-    memcpy(out->last_rx, sources[1].last_rx, 5);
     out->touch_hz = disp_touch_hz;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    out->link_up = link_up;
+    out->app_active = cursor_requested && now_ms() - cursor_request_ms < 3000;
+    out->edit_mode = edit_mode;
+    out->game_mode = mapper.game_mode;
+    out->cursor_active = mapper.cursor_active;
+    out->cursor_x = mapper.cursor_x;
+    out->cursor_y = mapper.cursor_y;
+    out->mods = disp_in.mods;
+    out->mouse_buttons = disp_in.buttons;
+    memcpy(out->keys, disp_in.keys, sizeof out->keys);
+    out->mouse_dx = disp_mdx;
+    out->mouse_dy = disp_mdy;
+    disp_mdx = disp_mdy = 0;
+    for (int i = 0; i < DISP_TOUCHES && i < MAPPER_SLOTS; i++) {
+        out->touch[i].down = mapper.touch[i].down;
+        out->touch[i].x = mapper.touch[i].x;
+        out->touch[i].y = mapper.touch[i].y;
+    }
+    out->joy_on = (profile.joy_up | profile.joy_left | profile.joy_down | profile.joy_right) != 0;
+    out->joy_x = profile.joy_x / 65535.f;
+    out->joy_y = profile.joy_y / 65535.f;
+    out->joy_r = profile.joy_r / 65535.f;
+    out->look_on = profile.look_w > 0 && profile.look_h > 0;
+    out->look_x = profile.look_x / 65535.f;
+    out->look_y = profile.look_y / 65535.f;
+    out->look_w = profile.look_w / 65535.f;
+    out->look_h = profile.look_h / 65535.f;
+    xSemaphoreGive(lock);
 }
 
 void app_main(void)

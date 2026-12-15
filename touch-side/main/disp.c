@@ -1,12 +1,13 @@
 #include "disp.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
-#include "driver/ledc.h"
 #include "driver/spi_master.h"
+#include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
@@ -14,6 +15,7 @@
 
 #define LCD_W       240
 #define LCD_H       135
+#define STRIP_H     45
 #define LCD_HOST    SPI2_HOST
 #define PIN_MOSI    35
 #define PIN_SCLK    36
@@ -22,23 +24,28 @@
 #define PIN_RST     33
 #define PIN_BL      38
 
-#define CELL_W      12
-#define CELL_H      18
-#define COLS        (LCD_W / CELL_W)
-
 static const char *TAG = "disp";
 
-// RGB565 in big-endian byte order for SPI LCD
+// RGB565 big-endian for SPI ST7789
 #define RGB565_BE(r, g, b) ((uint16_t)(((((r) & 0xF8) | ((g) >> 5)) & 0xFF) | (((((g) & 0x1C) << 3) | ((b) >> 3)) << 8)))
-#define C_BG        RGB565_BE(12, 14, 18)
-#define C_FG        RGB565_BE(235, 240, 245)
-#define C_CYAN      RGB565_BE(80, 210, 255)
-#define C_GREEN     RGB565_BE(80, 230, 120)
-#define C_YELLOW    RGB565_BE(255, 200, 60)
-#define C_RED       RGB565_BE(255, 90, 90)
-#define C_DIM       RGB565_BE(130, 140, 155)
 
-// Minimal 5x7 ASCII font (0x20..0x5F: space through '_')
+#define C_BG        RGB565_BE(10, 12, 16)
+#define C_CARD      RGB565_BE(20, 24, 33)
+#define C_SCREEN    RGB565_BE(12, 15, 22)
+#define C_BORDER    RGB565_BE(42, 52, 68)
+#define C_KEY_BG    RGB565_BE(28, 34, 46)
+#define C_KEY_EDGE  RGB565_BE(58, 70, 92)
+#define C_FG        RGB565_BE(236, 242, 250)
+#define C_DIM       RGB565_BE(118, 130, 150)
+#define C_DARK_TXT  RGB565_BE(10, 14, 18)
+#define C_CYAN      RGB565_BE(56, 200, 255)
+#define C_GREEN     RGB565_BE(64, 225, 130)
+#define C_GREEN_DIM RGB565_BE(26, 72, 48)
+#define C_AMBER     RGB565_BE(255, 190, 55)
+#define C_PURPLE    RGB565_BE(182, 115, 255)
+#define C_RED       RGB565_BE(255, 85, 95)
+
+// Minimal 5x7 ASCII font (0x20..0x5F)
 static const uint8_t FONT5X7[64][5] = {
     {0x00,0x00,0x00,0x00,0x00}, // ' '
     {0x00,0x00,0x5F,0x00,0x00}, // '!'
@@ -107,36 +114,265 @@ static const uint8_t FONT5X7[64][5] = {
 };
 
 static esp_lcd_panel_handle_t panel;
-static uint16_t *row_buf;
+static uint16_t *fb;
 static disp_poll_fn poll_stats;
 
-static void draw_line(int row_idx, const char *text, uint16_t fg)
+static inline void px(int x, int y, uint16_t c)
 {
-    const int y0 = 4 + row_idx * CELL_H;
-    if (y0 + CELL_H > LCD_H) return;
-    for (int i = 0; i < LCD_W * CELL_H; i++) row_buf[i] = C_BG;
+    if ((unsigned)x < LCD_W && (unsigned)y < LCD_H) fb[y * LCD_W + x] = c;
+}
 
-    for (int col = 0; col < COLS && text[col]; col++) {
-        unsigned char ch = (unsigned char)text[col];
+static void fill_rect(int x, int y, int w, int h, uint16_t c)
+{
+    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+    int x1 = x + w > LCD_W ? LCD_W : x + w;
+    int y1 = y + h > LCD_H ? LCD_H : y + h;
+    for (int yy = y0; yy < y1; yy++) {
+        uint16_t *row = &fb[yy * LCD_W];
+        for (int xx = x0; xx < x1; xx++) row[xx] = c;
+    }
+}
+
+static void draw_rect(int x, int y, int w, int h, uint16_t c)
+{
+    fill_rect(x, y, w, 1, c);
+    fill_rect(x, y + h - 1, w, 1, c);
+    fill_rect(x, y, 1, h, c);
+    fill_rect(x + w - 1, y, 1, h, c);
+}
+
+static void fill_rrect(int x, int y, int w, int h, uint16_t c)
+{
+    if (w < 4 || h < 4) { fill_rect(x, y, w, h, c); return; }
+    fill_rect(x + 1, y, w - 2, 1, c);
+    fill_rect(x, y + 1, w, h - 2, c);
+    fill_rect(x + 1, y + h - 1, w - 2, 1, c);
+}
+
+static void draw_rrect(int x, int y, int w, int h, uint16_t c)
+{
+    if (w < 4 || h < 4) { draw_rect(x, y, w, h, c); return; }
+    fill_rect(x + 1, y, w - 2, 1, c);
+    fill_rect(x + 1, y + h - 1, w - 2, 1, c);
+    fill_rect(x, y + 1, 1, h - 2, c);
+    fill_rect(x + w - 1, y + 1, 1, h - 2, c);
+}
+
+static void fill_circle(int cx, int cy, int r, uint16_t c)
+{
+    for (int dy = -r; dy <= r; dy++) {
+        for (int dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy <= r * r) px(cx + dx, cy + dy, c);
+        }
+    }
+}
+
+static void draw_circle(int cx, int cy, int r, uint16_t c)
+{
+    int x = r, y = 0, err = 1 - r;
+    while (x >= y) {
+        px(cx + x, cy + y, c); px(cx + y, cy + x, c);
+        px(cx - y, cy + x, c); px(cx - x, cy + y, c);
+        px(cx - x, cy - y, c); px(cx - y, cy - x, c);
+        px(cx + y, cy - x, c); px(cx + x, cy - y, c);
+        y++;
+        if (err < 0) err += 2 * y + 1;
+        else { x--; err += 2 * (y - x) + 1; }
+    }
+}
+
+static void draw_text(int x, int y, const char *s, uint16_t fg)
+{
+    for (; *s; s++, x += 6) {
+        unsigned char ch = (unsigned char)*s;
         if (ch >= 'a' && ch <= 'z') ch -= 32;
         if (ch < 0x20 || ch > 0x5F) ch = '?';
-        const uint8_t *glyph = FONT5X7[ch - 0x20];
-        const int x0 = col * CELL_W;
+        const uint8_t *g = FONT5X7[ch - 0x20];
         for (int gx = 0; gx < 5; gx++) {
-            uint8_t bits = glyph[gx];
+            uint8_t bits = g[gx];
             for (int gy = 0; gy < 7; gy++) {
-                if (!(bits & (1 << gy))) continue;
-                int px = x0 + gx * 2;
-                int py = 2 + gy * 2;
-                row_buf[py * LCD_W + px] = fg;
-                row_buf[py * LCD_W + px + 1] = fg;
-                row_buf[(py + 1) * LCD_W + px] = fg;
-                row_buf[(py + 1) * LCD_W + px + 1] = fg;
+                if (bits & (1 << gy)) px(x + gx, y + gy, fg);
             }
         }
     }
-    esp_lcd_panel_draw_bitmap(panel, 0, y0, LCD_W, y0 + CELL_H, row_buf);
-    vTaskDelay(pdMS_TO_TICKS(5));
+}
+
+static void draw_text_center(int cx, int cy, const char *s, uint16_t fg)
+{
+    int len = (int)strlen(s);
+    int w = len > 0 ? len * 6 - 1 : 0;
+    draw_text(cx - w / 2, cy - 3, s, fg);
+}
+
+static bool key_down(const disp_stats_t *s, uint8_t code)
+{
+    for (int i = 0; i < 6; i++) if (s->keys[i] == code) return true;
+    return false;
+}
+
+static void hid_key_name(uint8_t c, char *out, size_t cap)
+{
+    if (c >= 0x04 && c <= 0x1D) { snprintf(out, cap, "%c", 'A' + (c - 0x04)); return; }
+    if (c >= 0x1E && c <= 0x26) { snprintf(out, cap, "%c", '1' + (c - 0x1E)); return; }
+    if (c == 0x27) { snprintf(out, cap, "0"); return; }
+    if (c >= 0x3A && c <= 0x45) { snprintf(out, cap, "F%u", (unsigned)(c - 0x39)); return; }
+    switch (c) {
+        case 0x28: snprintf(out, cap, "ENT"); break;
+        case 0x29: snprintf(out, cap, "ESC"); break;
+        case 0x2A: snprintf(out, cap, "BSP"); break;
+        case 0x2B: snprintf(out, cap, "TAB"); break;
+        case 0x2C: snprintf(out, cap, "SPC"); break;
+        case 0x2D: snprintf(out, cap, "-"); break;
+        case 0x2E: snprintf(out, cap, "="); break;
+        case 0x2F: snprintf(out, cap, "["); break;
+        case 0x30: snprintf(out, cap, "]"); break;
+        case 0x35: snprintf(out, cap, "`"); break;
+        case 0x4F: snprintf(out, cap, "RT"); break;
+        case 0x50: snprintf(out, cap, "LF"); break;
+        case 0x51: snprintf(out, cap, "DN"); break;
+        case 0x52: snprintf(out, cap, "UP"); break;
+        default:   snprintf(out, cap, "%02X", c); break;
+    }
+}
+
+static void draw_keycap(int x, int y, int w, int h, const char *label, bool active, uint16_t on_col)
+{
+    fill_rrect(x, y, w, h, active ? on_col : C_KEY_BG);
+    draw_rrect(x, y, w, h, active ? on_col : C_KEY_EDGE);
+    draw_text_center(x + w / 2, y + h / 2, label, active ? C_DARK_TXT : C_DIM);
+}
+
+static void draw_status_dot(int x, int y, const char *label, bool ok, uint16_t ok_col)
+{
+    fill_circle(x + 3, y + 3, 2, ok ? ok_col : C_BORDER);
+    draw_text(x + 8, y, label, ok ? C_FG : C_DIM);
+}
+
+static void render_frame(const disp_stats_t *s, float mdx, float mdy)
+{
+    for (int i = 0; i < LCD_W * LCD_H; i++) fb[i] = C_BG;
+
+    // 1. Top status bar (0..19)
+    fill_rect(0, 0, LCD_W, 19, C_CARD);
+    fill_rect(0, 19, LCD_W, 1, C_BORDER);
+    draw_status_dot(6, 6, "PC", s->link_up, C_GREEN);
+    draw_status_dot(32, 6, "USB", s->usb_mounted, s->usb_ios ? C_CYAN : C_GREEN);
+    draw_status_dot(64, 6, "APP", s->app_active, C_CYAN);
+
+    const char *mode = s->edit_mode ? "EDIT" : s->cursor_active ? "CUR" : s->game_mode ? "GAME" : "IDLE";
+    uint16_t mode_col = s->edit_mode ? C_AMBER : s->cursor_active ? C_CYAN : s->game_mode ? C_GREEN : C_DIM;
+    fill_rrect(152, 3, 38, 13, mode_col);
+    draw_text_center(171, 9, mode, C_DARK_TXT);
+
+    int touches = 0;
+    for (int i = 0; i < DISP_TOUCHES; i++) if (s->touch[i].down) touches++;
+    char tbuf[16];
+    snprintf(tbuf, sizeof tbuf, "%dT", touches);
+    fill_rrect(195, 3, 39, 13, touches > 0 ? C_KEY_BG : C_BG);
+    draw_rrect(195, 3, 39, 13, touches > 0 ? C_PURPLE : C_BORDER);
+    draw_text_center(214, 9, tbuf, touches > 0 ? C_FG : C_DIM);
+
+    // 2. Left card: Touch Map + Mouse Radar (x=4..122, y=23..131)
+    fill_rrect(4, 23, 118, 108, C_CARD);
+    draw_rrect(4, 23, 118, 108, C_BORDER);
+
+    const int sx = 9, sy = 28, sw = 108, sh = 61;
+    fill_rrect(sx, sy, sw, sh, C_SCREEN);
+    draw_rrect(sx, sy, sw, sh, C_KEY_EDGE);
+
+    if (s->joy_on && s->joy_r > 0) {
+        int jcx = sx + (int)(s->joy_x * (sw - 1));
+        int jcy = sy + (int)(s->joy_y * (sh - 1));
+        int jr = (int)(s->joy_r * sh);
+        if (jr < 4) jr = 4;
+        draw_circle(jcx, jcy, jr, C_GREEN_DIM);
+    }
+    if (s->look_on) {
+        int lx = sx + (int)(s->look_x * sw);
+        int ly = sy + (int)(s->look_y * sh);
+        int lw = (int)(s->look_w * sw);
+        int lh = (int)(s->look_h * sh);
+        if (lw > 2 && lh > 2) draw_rect(lx, ly, lw, lh, C_BORDER);
+    }
+
+    for (int i = 0; i < DISP_TOUCHES; i++) {
+        if (!s->touch[i].down) continue;
+        int tx = sx + (int)(s->touch[i].x * (sw - 1));
+        int ty = sy + (int)(s->touch[i].y * (sh - 1));
+        uint16_t tc = (i == 0) ? C_GREEN : (i <= 2) ? C_CYAN : C_PURPLE;
+        fill_circle(tx, ty, (i <= 2) ? 3 : 2, tc);
+        px(tx, ty, C_FG);
+    }
+
+    if (s->cursor_active) {
+        int cx = sx + (int)(s->cursor_x * (sw - 1));
+        int cy = sy + (int)(s->cursor_y * (sh - 1));
+        fill_rect(cx - 3, cy, 7, 1, C_CYAN);
+        fill_rect(cx, cy - 3, 1, 7, C_CYAN);
+    }
+
+    // Mouse radar + LMB/RMB/MID (y=94..126)
+    const int rcx = 22, rcy = 110, rr = 11;
+    fill_circle(rcx, rcy, rr, C_SCREEN);
+    draw_circle(rcx, rcy, rr, C_KEY_EDGE);
+    px(rcx, rcy, C_BORDER);
+    float mag = hypotf(mdx, mdy);
+    float mx = mdx, my = mdy;
+    if (mag > 8.f) { mx = mx * 8.f / mag; my = my * 8.f / mag; }
+    fill_circle(rcx + (int)lroundf(mx), rcy + (int)lroundf(my), 2, mag > 0.5f ? C_CYAN : C_DIM);
+
+    draw_keycap(39, 101, 24, 18, "LMB", (s->mouse_buttons & 1) != 0, C_CYAN);
+    draw_keycap(66, 101, 24, 18, "RMB", (s->mouse_buttons & 2) != 0, C_AMBER);
+    draw_keycap(93, 101, 24, 18, "MID", (s->mouse_buttons & 4) != 0, C_PURPLE);
+
+    // 3. Right card: Live Keys (x=126..236, y=23..131)
+    fill_rrect(126, 23, 110, 108, C_CARD);
+    draw_rrect(126, 23, 110, 108, C_BORDER);
+
+    // Tactile Q W E / A S D + SHF / SPC cluster
+    draw_keycap(131, 28, 19, 18, "Q", key_down(s, 0x14), C_CYAN);
+    draw_keycap(152, 28, 19, 18, "W", key_down(s, 0x1A), C_GREEN);
+    draw_keycap(173, 28, 19, 18, "E", key_down(s, 0x08), C_CYAN);
+    draw_keycap(196, 28, 35, 18, "SHF", (s->mods & 0x22) != 0, C_AMBER);
+
+    draw_keycap(134, 49, 19, 18, "A", key_down(s, 0x04), C_GREEN);
+    draw_keycap(155, 49, 19, 18, "S", key_down(s, 0x16), C_GREEN);
+    draw_keycap(176, 49, 19, 18, "D", key_down(s, 0x07), C_GREEN);
+    draw_keycap(198, 49, 33, 18, "SPC", key_down(s, 0x2C), C_PURPLE);
+
+    // Live pressed keys feed (y=73..126)
+    fill_rect(131, 72, 100, 1, C_BORDER);
+    draw_text(132, 77, "ACTIVE KEYS", C_DIM);
+
+    int bx = 132, by = 88;
+    int shown = 0;
+    if (s->mods & 0x11) {
+        draw_keycap(bx, by, 26, 16, "CTL", true, C_AMBER);
+        bx += 29; shown++;
+    }
+    if (s->mods & 0x44) {
+        draw_keycap(bx, by, 26, 16, "ALT", true, C_AMBER);
+        bx += 29; shown++;
+    }
+    for (int i = 0; i < 6; i++) {
+        uint8_t c = s->keys[i];
+        if (!c || c == 0x14 || c == 0x1A || c == 0x08 || c == 0x04 || c == 0x16 || c == 0x07 || c == 0x2C) continue;
+        char kname[8];
+        hid_key_name(c, kname, sizeof kname);
+        int kw = (int)strlen(kname) * 6 + 8;
+        if (kw < 18) kw = 18;
+        if (bx + kw > 232) { bx = 132; by += 19; }
+        if (by + 16 > 128) break;
+        draw_keycap(bx, by, kw, 16, kname, true, C_CYAN);
+        bx += kw + 3;
+        shown++;
+    }
+    if (!shown) {
+        bool any_cluster = key_down(s, 0x14) || key_down(s, 0x1A) || key_down(s, 0x08) ||
+                           key_down(s, 0x04) || key_down(s, 0x16) || key_down(s, 0x07) ||
+                           key_down(s, 0x2C) || (s->mods & 0x22) || s->mouse_buttons;
+        draw_text(132, 92, any_cluster ? "MOVING" : "READY", any_cluster ? C_GREEN : C_DIM);
+    }
 }
 
 static void backlight_on(void)
@@ -148,8 +384,9 @@ static void backlight_on(void)
 
 static bool lcd_init(void)
 {
-    row_buf = malloc(LCD_W * CELL_H * sizeof(uint16_t));
-    if (!row_buf) return false;
+    fb = heap_caps_malloc(LCD_W * LCD_H * sizeof(uint16_t), MALLOC_CAP_DMA);
+    if (!fb) fb = malloc(LCD_W * LCD_H * sizeof(uint16_t));
+    if (!fb) return false;
 
     const spi_bus_config_t bus = {
         .mosi_io_num = PIN_MOSI,
@@ -157,7 +394,7 @@ static bool lcd_init(void)
         .sclk_io_num = PIN_SCLK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = LCD_W * CELL_H * sizeof(uint16_t) + 8,
+        .max_transfer_sz = LCD_W * STRIP_H * sizeof(uint16_t) + 8,
     };
     if (spi_bus_initialize(LCD_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK) return false;
 
@@ -187,14 +424,6 @@ static bool lcd_init(void)
     esp_lcd_panel_mirror(panel, true, false);
     esp_lcd_panel_set_gap(panel, 40, 53);
     esp_lcd_panel_disp_on_off(panel, true);
-
-    // Clear full screen
-    for (int y = 0; y < LCD_H; y += CELL_H) {
-        int h = (y + CELL_H <= LCD_H) ? CELL_H : (LCD_H - y);
-        for (int i = 0; i < LCD_W * h; i++) row_buf[i] = C_BG;
-        esp_lcd_panel_draw_bitmap(panel, 0, y, LCD_W, y + h, row_buf);
-        vTaskDelay(pdMS_TO_TICKS(5));
-    }
     return true;
 }
 
@@ -207,41 +436,18 @@ static void disp_task(void *arg)
         return;
     }
 
-    char line[32];
     disp_stats_t s = {0};
+    float mdx = 0, mdy = 0;
     for (;;) {
         if (poll_stats) poll_stats(&s);
+        mdx = mdx * 0.45f + s.mouse_dx * 0.35f;
+        mdy = mdy * 0.45f + s.mouse_dy * 0.35f;
+        render_frame(&s, mdx, mdy);
 
-        draw_line(0, "CARDPUTER KEYMAPPER", C_CYAN);
-
-        snprintf(line, sizeof line, "USB:%-7s MODE:%s",
-                 s.usb_mounted ? "MOUNTED" : "WAIT",
-                 s.usb_ios ? "IOS" : "AND");
-        draw_line(1, line, s.usb_mounted ? C_GREEN : C_YELLOW);
-
-        snprintf(line, sizeof line, "UART:%-4s S:%d F:%02X",
-                 (s.flags & 1) ? "OK" : "NONE", (int)s.active_src, s.flags);
-        draw_line(2, line, (s.flags & 1) ? C_GREEN : C_RED);
-
-        snprintf(line, sizeof line, "IN:%s %s  APP:%s",
-                 (s.flags & 2) ? "KB" : "--",
-                 (s.flags & 4) ? "MS" : "--",
-                 s.app_active ? "ON" : "OFF");
-        draw_line(3, line, C_FG);
-
-        snprintf(line, sizeof line, "RX:%lu  FR:%lu",
-                 (unsigned long)s.rx_bytes, (unsigned long)s.rx_frames);
-        draw_line(4, line, s.rx_frames ? C_GREEN : (s.rx_bytes ? C_YELLOW : C_DIM));
-
-        snprintf(line, sizeof line, "HEX:%02X %02X %02X %02X %02X",
-                 s.last_rx[0], s.last_rx[1], s.last_rx[2], s.last_rx[3], s.last_rx[4]);
-        draw_line(5, line, C_FG);
-
-        snprintf(line, sizeof line, "CRC:%-5lu TCH:%lu/s",
-                 (unsigned long)s.crc_errors, (unsigned long)s.touch_hz);
-        draw_line(6, line, s.crc_errors ? C_RED : C_FG);
-
-        vTaskDelay(pdMS_TO_TICKS(300));
+        for (int y = 0; y < LCD_H; y += STRIP_H) {
+            esp_lcd_panel_draw_bitmap(panel, 0, y, LCD_W, y + STRIP_H, &fb[y * LCD_W]);
+        }
+        vTaskDelay(pdMS_TO_TICKS(33));
     }
 }
 
