@@ -60,7 +60,6 @@ public class OverlayService extends Service implements UsbLink.Listener {
             lp.preferredRefreshRate = store.cursorFps;
             placeCursor();
             wm.addView(cursorLayer, lp);
-            bubble.setVisibility(View.GONE);
         }
         if (!cursorFrame) { cursorFrame = true; android.view.Choreographer.getInstance().postFrameCallback(drawCursor); }
         h.removeCallbacks(expireCursor);
