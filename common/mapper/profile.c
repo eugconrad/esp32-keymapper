@@ -13,16 +13,17 @@ static uint16_t u16(const uint8_t *p) { return p[0] | (p[1] << 8); }
 // 版本 3 加上 [43]步驟數（預留給步驟序列，目前必須為 0）
 //   [44]輪盤隨機框 x [46]y [48]w（0 = 不隨機） [50]h
 // 版本 4 加上 [52]視角起點 x [54]y [56]閒置抬起毫秒 [58]群組切換間隙毫秒；標頭 60 byte
+// 版本 5 加上 [60]視角起始觸碰隨機半徑（設定畫面像素，0 = 不隨機）；標頭 62 byte
 // 之後每個節點：版本 1、2 為 10 byte：type code x y x2 y2（背包鍵 NODE_BAG：x y = 打開的位置，x2 y2 = 關閉的位置）
 //   版本 3 為 18 byte，再加 [10]觸發旗標 NF_* [11]落點半徑（0 = 預設） [12]hold_ms [14]repeat_ms
 //   [16]步驟起點 [17]步驟數（預留，必須為 0）
-//   版本 4 為 24 byte：[11]低 6 位落點半徑、高 2 位群組；[16]游標延遲關閉毫秒 [18]放開延遲 [20]重置視角 [22]重置搖桿
+//   版本 4、5 為 24 byte：[11]低 6 位落點半徑、高 2 位群組；[16]游標延遲關閉毫秒 [18]放開延遲 [20]重置視角 [22]重置搖桿
 // APP 和網頁只有用到版本 3 的功能時才寫版本 3，否則照舊寫版本 2
 bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
 {
     if (len < PROFILE_HEADER_V1 || d[0] != 'K' || d[1] != 'M' || d[2] < 1 || d[2] > PROFILE_VERSION) return false;
     uint8_t ver = d[2];
-    size_t head = ver == 1 ? PROFILE_HEADER_V1 : ver == 2 ? PROFILE_HEADER_V2 : ver == 3 ? PROFILE_HEADER_V3 : PROFILE_HEADER_LEN;
+    size_t head = ver == 1 ? PROFILE_HEADER_V1 : ver == 2 ? PROFILE_HEADER_V2 : ver == 3 ? PROFILE_HEADER_V3 : ver == 4 ? PROFILE_HEADER_V4 : PROFILE_HEADER_LEN;
     size_t node_len = ver >= 4 ? PROFILE_NODE_LEN : ver == 3 ? PROFILE_NODE_V3 : PROFILE_NODE_V2;
     uint8_t n = d[5];
     if (len < head || d[3] > 3 || n > PROFILE_MAX_NODES || len != head + (size_t)n * node_len) return false;
@@ -46,6 +47,7 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         .look_start_x = (uint16_t)(u16(&d[20]) + u16(&d[24]) / 2),
         .look_start_y = (uint16_t)(u16(&d[22]) + u16(&d[26]) / 2),
         .look_idle_ms = 300,
+        .look_radius = PROFILE_LOOK_RADIUS_DEFAULT,
         .sens_x = u16(&d[28]), .sens_y = u16(&d[30]), .look_mode = d[32] <= LOOK_STEADY ? d[32] : LOOK_SINGLE,
         .cursor_x = ver >= 2 ? u16(&d[36]) : 32768, .cursor_y = ver >= 2 ? u16(&d[38]) : 32768,
         .sprint_angle = ver < 2 ? SPRINT_ANGLE_DEFAULT : d[40] <= 80 ? d[40] : 80,
@@ -62,6 +64,7 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         out->look_idle_ms = u16(&d[56]);
         out->group_gap_ms = u16(&d[58]);
     }
+    if (ver >= 5) out->look_radius = u16(&d[60]);
     for (int i = 0; i < n; i++) {
         const uint8_t *p = &d[head + i * node_len];
         profile_node_t *k = &out->nodes[i];

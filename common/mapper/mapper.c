@@ -118,6 +118,17 @@ static void contact_offset(mapper_t *m, const profile_t *p, float radius, float 
     *dy = y * radius / p->screen_h;
 }
 
+// 視角每次開始觸碰（起步、換手、接力）時，在起始點的半徑內重新取一個落點（設定畫面像素）。
+// 半徑 0 = 固定在起始點，也不消耗亂數。
+static void look_spread(mapper_t *m, const profile_t *p, float *px, float *py)
+{
+    if (!p->look_radius) return;
+    float dx, dy;
+    contact_offset(m, p, p->look_radius, &dx, &dy);
+    *px += dx * p->screen_w;
+    *py += dy * p->screen_h;
+}
+
 // 從目前位置開始一段移動。bow 為側向弧度（相對行程），0 = 直線。
 static void joy_segment(mapper_t *m, float gx, float gy, float bow, uint32_t len, uint32_t now)
 {
@@ -382,6 +393,16 @@ static void step_look(mapper_t *m, const profile_t *p, int32_t dx, int32_t dy, u
         m->look_px = (p->look_start_x || p->look_start_y) ? frac(p->look_start_x) * p->screen_w : x0 + w / 2;
         m->look_py = (p->look_start_x || p->look_start_y) ? frac(p->look_start_y) * p->screen_h : y0 + h / 2;
         if (m->look_rejoin) look_start(m, x0, y0, w, h, &m->look_px, &m->look_py);
+        // 起始點在區域內時，隨機偏移也不出區域；使用者把起點拖到區域外時，只保證不出螢幕
+        bool in_zone = m->look_px >= x0 && m->look_px <= x0 + w && m->look_py >= y0 && m->look_py <= y0 + h;
+        look_spread(m, p, &m->look_px, &m->look_py);
+        if (in_zone) {
+            m->look_px = clampf(m->look_px, x0, x0 + w);
+            m->look_py = clampf(m->look_py, y0, y0 + h);
+        } else {
+            m->look_px = clampf(m->look_px, 0, p->screen_w);
+            m->look_py = clampf(m->look_py, 0, p->screen_h);
+        }
         m->look_rejoin = false;
         m->catchup_steps = m->catchup_window;
         m->look_press_ms = now;
@@ -429,6 +450,9 @@ static void step_look(mapper_t *m, const profile_t *p, int32_t dx, int32_t dy, u
                 (m->look_vy > 0 && cy > y0 + h - gy) || (m->look_vy < 0 && cy < y0 + gy)) {
                 float sx, sy;
                 look_start(m, x0, y0, w, h, &sx, &sy);
+                look_spread(m, p, &sx, &sy);
+                sx = clampf(sx, x0, x0 + w);
+                sy = clampf(sy, y0, y0 + h);
                 m->touch[m->look_slot == 1 ? 2 : 1] = (touch_t){true, clampf(sx / p->screen_w, 0, 1), clampf(sy / p->screen_h, 0, 1)};
                 m->relay = true;
                 m->relay_ms = now;

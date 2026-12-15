@@ -5,18 +5,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PROFILE_VERSION    4         // 1 = APP 1.9.4 以前；2 = APP 2.1 以前；3 = APP 2.7.x；4 = v4 擴充
+#define PROFILE_VERSION    5         // 1 = APP 1.9.4 以前；2 = APP 2.1 以前；3 = APP 2.7.x；4 = v4 擴充；5 = 視角起點隨機半徑
 #define PROFILE_MAX_NODES  40
 #define PROFILE_HEADER_V1  36
 #define PROFILE_HEADER_V2  44
 #define PROFILE_HEADER_V3  52
-#define PROFILE_HEADER_LEN 60
+#define PROFILE_HEADER_V4  60
+#define PROFILE_HEADER_LEN 62
 #define SPRINT_ANGLE_DEFAULT 45      // 版本 1 沒有這一項
 #define PROFILE_NODE_V2    10        // 版本 1、2 的節點長度
 #define PROFILE_NODE_V3    18
 #define PROFILE_NODE_LEN   24
 #define PROFILE_MAX_LEN    (PROFILE_HEADER_LEN + PROFILE_MAX_NODES * PROFILE_NODE_LEN)
 #define PROFILE_RADIUS_DEFAULT 5     // 按鍵落點隨機半徑（設定畫面像素），節點寫 0 時用這個
+#define PROFILE_LOOK_RADIUS_DEFAULT 5 // 視角每次開始觸碰的隨機半徑（設定畫面像素）
 
 // 按鍵代碼：0x04..0xE7 = HID 鍵盤 usage（0xE0..0xE7 為左右 Ctrl/Shift/Alt/Win）
 enum {
@@ -85,6 +87,7 @@ typedef struct {
     uint16_t look_x, look_y, look_w, look_h;         // 視角區域左上角和大小；w = 0 = 不用
     uint16_t look_start_x, look_start_y;             // Camera initial touch start point (0..65535)
     uint16_t look_idle_ms;                           // Auto-lift camera finger after idle (ms); 0 = disabled
+    uint16_t look_radius;                            // 視角每次開始觸碰的隨機半徑（設定畫面像素），0 = 不隨機
     uint16_t sens_x, sens_y;       // 每個鼠標計數移動多少像素，256 = 1 像素
     uint8_t look_mode;             // LOOK_*
     uint16_t cursor_x, cursor_y;   // 游標每次出現的位置

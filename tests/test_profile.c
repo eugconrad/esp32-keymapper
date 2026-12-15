@@ -47,7 +47,7 @@ int main(int c, char **v)
     assert(p.nodes[6].type == NODE_MENU && p.nodes[6].radius == 20 && p.nodes[6].x2 == 13107 && p.nodes[6].y2 == 384);
     b[43] = 1; assert(!profile_parse(b, n, &p)); b[43] = 0;                       // 步驟序列這一版還不支援
     b[PROFILE_HEADER_V3 + 17] = 1; assert(!profile_parse(b, n, &p)); b[PROFILE_HEADER_V3 + 17] = 0;
-    b[2] = 5; assert(!profile_parse(b, n, &p)); b[2] = 3;
+    b[2] = 6; assert(!profile_parse(b, n, &p)); b[2] = 3;
     b[48] = b[49] = 0; assert(profile_parse(b, n, &p) && !p.joy_range_w);           // 框寬 0 = 不隨機
     n = rd(v[4], b, sizeof b);
     assert(n == PROFILE_HEADER_V3 + PROFILE_MAX_NODES * PROFILE_NODE_V3 && profile_parse(b, n, &p) && p.node_count == PROFILE_MAX_NODES && p.nodes[39].radius == 6);
@@ -65,6 +65,33 @@ int main(int c, char **v)
     b[42] = 1 << 2; assert(profile_parse(b, n, &p) && p.cursor_sens == 67);
     b[42] = 0xC3;
     b[PROFILE_HEADER_V3 + 7 * PROFILE_NODE_V3] = NODE_FREELOOK + 1; assert(!profile_parse(b, n, &p));
+    // 版本 4、5：視角起點、閒置抬起、群組間隙與起始觸碰隨機半徑
+    {
+        n = rd(v[5], b, sizeof b);
+        static uint8_t b5[PROFILE_MAX_LEN];
+        memset(b5, 0, sizeof b5);
+        memcpy(b5, b, PROFILE_HEADER_V3);
+        int cnt = b5[5];
+        b5[2] = 5;
+        b5[52] = 0x00; b5[53] = 0x80;       // look_start_x ≈ .5
+        b5[54] = 0x66; b5[55] = 0x73;       // look_start_y ≈ .45
+        b5[56] = 0x2C; b5[57] = 0x01;       // look_idle_ms = 300
+        b5[58] = 10; b5[59] = 0;            // group_gap_ms = 10
+        b5[60] = 12; b5[61] = 0;            // look_radius = 12
+        for (int i = 0; i < cnt; i++) memcpy(b5 + PROFILE_HEADER_LEN + i * PROFILE_NODE_LEN, b + PROFILE_HEADER_V3 + i * PROFILE_NODE_V3, PROFILE_NODE_V3);
+        size_t n5 = PROFILE_HEADER_LEN + (size_t)cnt * PROFILE_NODE_LEN;
+        assert(profile_parse(b5, n5, &p) && p.look_radius == 12 && p.look_idle_ms == 300 && p.group_gap_ms == 10);
+        assert(p.nodes[7].type == NODE_BAG && p.nodes[0].radius == PROFILE_RADIUS_DEFAULT);
+        static uint8_t b4[PROFILE_MAX_LEN];
+        memcpy(b4, b5, PROFILE_HEADER_V4);
+        memcpy(b4 + PROFILE_HEADER_V4, b5 + PROFILE_HEADER_LEN, (size_t)cnt * PROFILE_NODE_LEN);
+        b4[2] = 4;
+        size_t n4 = PROFILE_HEADER_V4 + (size_t)cnt * PROFILE_NODE_LEN;
+        assert(profile_parse(b4, n4, &p) && p.look_radius == PROFILE_LOOK_RADIUS_DEFAULT && p.look_idle_ms == 300 && p.group_gap_ms == 10);
+        assert(!profile_parse(b4, n5, &p));
+        b5[2] = 6; assert(!profile_parse(b5, n5, &p)); b5[2] = 5;
+        assert(!profile_parse(b5, n5 - 1, &p));
+    }
     // 輪盤手勢：APP 分析 30 次模擬採樣寫出的模型（見 Dump.java 的 hand）
     {
         static uint8_t hb[HAND_MAX_LEN + 8];

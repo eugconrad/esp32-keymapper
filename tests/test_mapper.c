@@ -653,6 +653,36 @@ int main(void)
         P.joy_range_x = P.joy_range_y = P.joy_range_h = 0;
     }
 
+    // 視角起始點隨機半徑：0 = 固定在設定起點；>0 每次開始觸碰都在半徑內取不同落點
+    {
+        profile_t keep = P;
+        P.look_start_x = F(.625); P.look_start_y = F(.45);
+        P.look_radius = 0;
+        reset(); M.offset_seed = 123;
+        S.x += 1; step(1);
+        assert(M.touch[1].down && near(M.touch[1].x, .625f) && near(M.touch[1].y, .45f));
+        float far = 0, first_x = 0; bool varied = false;
+        for (int i = 0; i < 300; i++) {
+            reset(); M.offset_seed = i * 7919u + 1;
+            P.look_radius = 30;
+            S.x += 1; step(1);
+            assert(M.touch[1].down);
+            float dx = (M.touch[1].x - .625f) * P.screen_w, dy = (M.touch[1].y - .45f) * P.screen_h;
+            float d = hypotf(dx, dy);
+            assert(d <= 30.01f);
+            assert(M.touch[1].x >= .45f && M.touch[1].x <= .80f && M.touch[1].y >= .15f && M.touch[1].y <= .75f);
+            far = fmaxf(far, d);
+            if (!i) first_x = M.touch[1].x; else varied |= M.touch[1].x != first_x;
+        }
+        assert(far > 20 && varied);
+        // 起點在區域外时仍以設定點為中心，偏移不出螢幕
+        P.look_start_x = F(.01); P.look_start_y = F(.5); P.look_radius = 30;
+        reset(); M.offset_seed = 7;
+        S.x += 1; step(1);
+        assert(M.touch[1].down && M.touch[1].x >= 0 && M.touch[1].x <= 1 && hypotf((M.touch[1].x - .01f) * P.screen_w, (M.touch[1].y - .5f) * P.screen_h) <= 30.01f);
+        P = keep;
+    }
+
     // iOS 模式（slot_limit = 7）：同時按 6 個按鍵，最多只用到第 7 槽（索引 6），第 8 槽永遠不按下
     {
         profile_t keep = P;

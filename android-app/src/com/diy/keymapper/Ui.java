@@ -604,6 +604,8 @@ final class Ui {
             Group g = group(to, "Обзор", groupColor);
             slider(g, "Чувств. по горизонтали", "%.2f", p.sensX, .05f, 10, true, v -> p.sensX = v, changed);
             slider(g, "Чувств. по вертикали", "%.2f", p.sensY, .05f, 10, true, v -> p.sensY = v, changed);
+            slider(g, "Разброс начального касания", "%.0f px", p.lookRadius, 0, 30, false, v -> p.lookRadius = Math.round(v), changed);
+            footer(to, "Каждое касание камеры начинается в случайной точке внутри этого радиуса вокруг «Старт». По умолчанию 5 px.");
             footer(to, "Если при быстром развороте обзор рывками — повысьте чувствительность в самой игре и снизьте здесь. Палец проходит меньший путь и реже перехватывает.");
             g = group(to, null, groupColor);
             ((LinearLayout.LayoutParams) g.getLayoutParams()).topMargin = px(20);
@@ -625,6 +627,8 @@ final class Ui {
         }
         slider(to, "Чувств. по горизонтали", "%.2f", p.sensX, .05f, 10, true, v -> p.sensX = v, changed);
         slider(to, "Чувств. по вертикали", "%.2f", p.sensY, .05f, 10, true, v -> p.sensY = v, changed);
+        slider(to, "Разброс начального касания", "%.0f px", p.lookRadius, 0, 30, false, v -> p.lookRadius = Math.round(v), changed);
+        note(to, "Каждое касание камеры начинается в случайной точке внутри этого радиуса вокруг «Старт». 0 = точно в точку старта. По умолчанию 5 px.", sub);
         note(to, "Если при быстром развороте обзор рывками — повысьте чувствительность в самой игре и снизьте здесь. Палец проходит меньший путь и реже перехватывает.", sub);
         segments(to, "У края зоны обзора", new String[]{"1 палец", "2-пальц. эстафета", "1 палец (стаб.)"}, p.lookMode, k -> { p.lookMode = k; changed.run(); });
         note(to, "«1 палец» — самый универсальный. «2-пальц. эстафета» плавнее, но поддерживается не во всех играх. «1 палец (стаб.)» помогает, если обзор иногда залипает.", sub);

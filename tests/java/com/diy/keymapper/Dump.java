@@ -105,6 +105,27 @@ public class Dump {
         check(rg.cursorHold && rg.sprintToggle && rg.cursorSens == 2f && rg.nodes.get(7).type == Profile.BAG && rg.nodes.get(7).bagHold && rg.nodes.get(7).mode == Profile.MODE_HOLD && java.util.Arrays.equals(rg.toBytes(), g.toBytes()));
         byte[] b5 = g.toBytes().clone(); b5[52 + 7 * 18] = 8; check(Profile.fromBytes(b5) == null);   // нет 8-го типа
         check(g.uses(0x2B).contains("Клавиша (Рюкзак)") && g.uses(0x35).contains("Удерж. курсор"));
+        // 视角起始触控随机半径（版本 5）：默认仍写旧版，改动后写版本 5 并完整读回
+        Profile lr = new Profile(); lr.copyFrom(p);
+        check(lr.lookRadius == Profile.RADIUS && lr.toBytes()[2] == 2);
+        lr.lookRadius = 12; lr.lookIdleMs = 250;
+        byte[] lrRaw = lr.toBytes();
+        check(lrRaw[2] == 5 && lrRaw.length == 62 + lr.nodes.size() * 24);
+        Profile lrBack = Profile.fromBytes(lrRaw);
+        check(lrBack != null && lrBack.lookRadius == 12 && java.util.Arrays.equals(lrBack.toBytes(), lrRaw));
+        Profile lrCopy = new Profile(); lrCopy.copyFrom(lr);
+        check(lrCopy.lookRadius == 12);
+        lr.lookRadius = 0;
+        check(lr.toBytes()[2] == 5 && Profile.fromBytes(lr.toBytes()).lookRadius == 0);
+        // 版本 4 没有该字段，读回用默认值并保留手机上已有的设置
+        byte[] lrV4 = new byte[lrRaw.length - 2];
+        System.arraycopy(lrRaw, 0, lrV4, 0, 60);
+        System.arraycopy(lrRaw, 62, lrV4, 60, lrRaw.length - 62);
+        lrV4[2] = 4;
+        Profile lr4 = Profile.fromBytes(lrV4);
+        check(lr4 != null && lr4.lookRadius == Profile.RADIUS && lr4.lookIdleMs == 250 && java.util.Arrays.equals(lr4.toBytes(), lrV4));
+        Profile lrPhone = new Profile(); lrPhone.copyFrom(lr); lrPhone.lookRadius = 8;
+        check(lrPhone.adopt(lrV4) && lrPhone.lookRadius == 8);
         hand(a[5]);
     }
 

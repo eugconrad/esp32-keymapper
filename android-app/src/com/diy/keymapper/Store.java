@@ -88,7 +88,7 @@ final class Store {
         o.put("joyRangeOn", p.joyRangeOn).put("joyRangeX", p.joyRangeX).put("joyRangeY", p.joyRangeY).put("joyRangeW", p.joyRangeW).put("joyRangeH", p.joyRangeH);
         o.put("cursorX", p.cursorX).put("cursorY", p.cursorY);
         o.put("lookOn", p.lookOn).put("lookX", p.lookX).put("lookY", p.lookY).put("lookW", p.lookW).put("lookH", p.lookH);
-        o.put("lookStartX", p.lookStartX).put("lookStartY", p.lookStartY).put("lookIdleMs", p.lookIdleMs);
+        o.put("lookStartX", p.lookStartX).put("lookStartY", p.lookStartY).put("lookIdleMs", p.lookIdleMs).put("lookRadius", p.lookRadius);
         o.put("sensX", p.sensX).put("sensY", p.sensY).put("lookMode", p.lookMode).put("touchMs", p.touchMs).put("groupGapMs", p.groupGapMs);
         JSONArray ns = new JSONArray();
         for (Profile.Node n : p.nodes)
@@ -122,6 +122,7 @@ final class Store {
         p.lookStartX = (float) o.optDouble("lookStartX", p.lookX + p.lookW / 2);
         p.lookStartY = (float) o.optDouble("lookStartY", p.lookY + p.lookH / 2);
         p.lookIdleMs = Math.max(0, Math.min(5000, o.optInt("lookIdleMs", 300)));
+        p.lookRadius = Math.max(0, Math.min(255, o.optInt("lookRadius", Profile.RADIUS)));
         p.sensX = f(o, "sensX"); p.sensY = f(o, "sensY");
         p.lookMode = o.optInt("lookMode", 0);            // 舊存檔沒有這一項
         p.touchMs = Math.max(0, Math.min(20, o.optInt("touchMs", 0)));
