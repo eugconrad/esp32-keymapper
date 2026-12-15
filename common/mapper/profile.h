@@ -66,6 +66,7 @@ typedef struct {
     uint8_t radius;                // 落點隨機半徑（設定畫面像素）
     uint8_t group;                 // 0 = none, 1..3 = mutual-exclusion group (last-input priority)
     uint16_t hold_ms, repeat_ms;
+    uint16_t cur_off_ms;           // Delay before turning virtual cursor off (NF_TOGGLE_CUR)
     uint16_t release_ms;           // Delay before lifting finger on key release (NODE_HOLD)
     uint16_t reset_look_ms;        // Camera reset block duration (ms)
     uint16_t reset_joy_ms;         // Joystick reset block duration (ms)

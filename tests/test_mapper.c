@@ -84,7 +84,7 @@ int main(void)
     int tmin = 999, tmax = 0; float bmin = 9, bmax = 0, first_move = 0; bool left_bow = false, right_bow = false;
     for (int n = 0; n < 4000; n++) {
         int d = n % 6;
-        reset(); M.offset_seed = n * 7919u + 1;
+        reset(); M.cursor_enabled = true; M.offset_seed = n * 7919u + 1;
         S.keys[0] = dirs[d][0]; S.keys[1] = dirs[d][1]; step(1);
         assert(M.touch[0].down && near(hypotf(M.joy_px, M.joy_py), .25f));
         float prev = 0, bow = 0; int ms = 0;
@@ -106,7 +106,7 @@ int main(void)
     assert(tmin == 45 && tmax == 65 && bmin > .005f && bmax < .03f && left_bow && right_bow);
     // 起步途中改向：仍不早於 90 ms 到達；中途放開立即抬起，再按又從中心開始
     for (int n = 0; n < 500; n++) {
-        reset(); M.offset_seed = n * 7919u + 1;
+        reset(); M.cursor_enabled = true; M.offset_seed = n * 7919u + 1;
         S.keys[0] = 0x1A; step(11); S.keys[1] = 0x07;
         int ms = 10;                                              // 按下那一步算 0 ms
         do { step(1); ms++; } while (ms < 200 && hypotf(M.joy_px - .7071f, M.joy_py + .7071f) > 1e-5f);
@@ -121,7 +121,7 @@ int main(void)
         static const uint8_t from[][2] = {{0x1A, 0}, {0x1A, 0x04}, {0x07, 0}, {0x1A, 0x07}};
         static const uint8_t to[][2] = {{0x07, 0}, {0x1A, 0}, {0x1A, 0x04}, {0x04, 0}};
         int c = n % 4;
-        reset(); M.offset_seed = n * 977u + 5;
+        reset(); M.cursor_enabled = true; M.offset_seed = n * 977u + 5;
         S.keys[0] = from[c][0]; S.keys[1] = from[c][1]; step(300);
         S.keys[0] = to[c][0]; S.keys[1] = to[c][1];
         float r0 = hypotf(M.joy_px, M.joy_py);         // 微動中，可能略在圈內
@@ -173,7 +173,7 @@ int main(void)
 
         float mids[8];
         for (int round = 0; round < 8; round++) {
-            reset(); M.hand = &H; M.offset_seed = round * 7919u + 3;
+            reset(); M.cursor_enabled = true; M.hand = &H; M.offset_seed = round * 7919u + 3;
             S.keys[0] = 0x1A; step(1);
             assert(M.joy_ta >= 0 && M.joy_ta < np && M.joy_tb >= 0 && M.joy_tb < np);
             uint32_t len0 = M.joy_seg_len;
@@ -200,13 +200,13 @@ int main(void)
         for (int i = 1; i < 8; i++) differ += fabsf(mids[i] - mids[0]) > .01f;
         assert(differ >= 5);                                            // 每次都不一樣
         // 按住時往左轉：側向正負跟著換，一樣往外凸
-        reset(); M.hand = &H;
+        reset(); M.cursor_enabled = true; M.hand = &H;
         S.keys[0] = 0x1A; step(400); S.keys[0] = 0x04; step(1); assert(M.joy_ta >= np);
         step(M.joy_seg_len / 2); assert(hypotf(M.joy_px, M.joy_py) > .85f && M.joy_px < 0);
         S.keys[0] = 0; step(400);
         // 漂移半徑 0：推到底後完全不動
         H2 = H; H2.drift_r = 0;
-        reset(); M.hand = &H2; S.keys[0] = 0x16; step(300);
+        reset(); M.cursor_enabled = true; M.hand = &H2; S.keys[0] = 0x16; step(300);
         float hx = M.joy_px, hy = M.joy_py;
         step(800); assert(M.joy_px == hx && M.joy_py == hy && joy_at(0, 1));
         S.keys[0] = 0; step(30);
@@ -217,7 +217,7 @@ int main(void)
         // 推出圈外：錄到的行程 1.3 個半徑，播放也推到 1.3；放開立刻抬起（不是奔跑，不用拉回中心）
         for (int i = 0; i < np; i++) blob[HAND_HEADER + i * HAND_STROKE_LEN + 2] = 130;
         assert(hand_parse(blob, len, &H2) && near(H2.s[0].dist, 1.3f));
-        reset(); M.hand = &H2; S.keys[0] = 0x1A; step(1);
+        reset(); M.cursor_enabled = true; M.hand = &H2; S.keys[0] = 0x1A; step(1);
         assert(M.joy_seg_len >= 80 && M.joy_seg_len <= 100);
         step(150); assert(fabsf(M.joy_py + 1.3f) < .03f && fabsf(M.joy_px) < .03f && near(M.joy_reach, 1.3f));
         S.keys[0] = 0x07; step(1); assert(M.joy_seg_len >= 50 && M.joy_seg_len <= 80);   // 轉向 60 ms，圈外的弦長一點：約 68 ms
@@ -234,7 +234,7 @@ int main(void)
             mapper_step(&ref, &P, &S, t0 + 1); step(1);
             assert(M.touch[0].down == ref.touch[0].down && M.touch[0].x == ref.touch[0].x && M.touch[0].y == ref.touch[0].y);
         }
-        reset();
+        reset(); M.cursor_enabled = true;
     }
 
     // 奔跑：預設關閉；開啟後 Shift + 前進把同一觸點拖到正上方
@@ -242,7 +242,7 @@ int main(void)
     S.mods = 0; S.keys[0] = 0; step(1); assert(!downs());
     P.sprint_percent = 280;
     for (int n = 0; n < 500; n++) {
-        reset(); M.offset_seed = n * 7919u + 1;
+        reset(); M.cursor_enabled = true; M.offset_seed = n * 7919u + 1;
         S.mods = n & 1 ? 2 : 0x20; step(5); assert(!downs());      // 只按 Shift 不動
         S.mods = 0; S.keys[0] = 0x1A; step(200); assert(joy_at(0, -1));
         S.mods = n & 1 ? 2 : 0x20;
@@ -343,7 +343,7 @@ int main(void)
     // 接力時新指同步移動（iOS）：模擬兩種遊戲——跟最早按下的手指、改跟最新按下的手指——各收到多少轉動
     P.look_mode = LOOK_RELAY;
     for (int follow = 0; follow <= 1; follow++) for (int speed = 2; speed <= 12; speed += 10) {
-        reset();
+        reset(); M.cursor_enabled = true;
         M.relay_min = 20; M.relay_short = 30; M.relay_long = 45; M.relay_follow = follow;
         touch_t prev[3] = {0};
         uint32_t pressed[3] = {0};
@@ -512,7 +512,7 @@ int main(void)
         mapper_release(&M); S.keys[0] = 0x2B; step(1); assert(AT(M.touch[2], .7f, .2f));   // 斷線後仍記得要關閉
         S.keys[0] = 0; step(30);
         // 打開背包同時叫出游標（從設定的位置出現），關閉時一起收起
-        reset(); M.cursor_enabled = true;
+        reset(); M.cursor_enabled = true; M.cursor_enabled = true;
         S.keys[0] = 0x2B; step(1); assert(AT(M.touch[2], .3f, .3f)); step(5); assert(M.cursor_active && near(M.cursor_x, .5f) && near(M.cursor_y, .5f));
         S.keys[0] = 0; step(30);
         S.x += 240; step(1); assert(near(M.cursor_x, .6f));
@@ -589,7 +589,7 @@ int main(void)
         };
         for (unsigned c = 0; c < sizeof cases / sizeof cases[0]; c++) {
             P.nodes[5].flags = cases[c].flags; P.nodes[5].hold_ms = cases[c].hold; P.nodes[5].repeat_ms = cases[c].rep;
-            reset();
+            reset(); M.cursor_enabled = true;
             int edges = 0, first = -1, run = 0, min_down = 9999, min_up = 9999; bool was = false, ever = false;
             for (int t = 0; t < cases[c].press_ms + 300; t++) {
                 S.keys[0] = t < cases[c].press_ms ? 0x15 : 0;
@@ -614,7 +614,7 @@ int main(void)
         }
         // 滾輪不套用觸發方式
         P.nodes[5] = (profile_node_t){NODE_HOLD, CODE_WHEEL_DOWN, F(.6), F(.5), 0, 0, NF_TAP_RELEASE, 0, 0, 0};
-        reset(); S.wheel -= 1; step(1); assert(downs() == 1);
+        reset(); M.cursor_enabled = true; S.wheel -= 1; step(1); assert(downs() == 1);
         step(40); assert(downs() == 0);
         // 落點半徑：可調，預設 5 px
         P.nodes[5] = (profile_node_t){NODE_HOLD, 0x15, F(.6), F(.5), 0, 0, 0, 30, 0, 0};
@@ -634,7 +634,7 @@ int main(void)
     {
         P.joy_range_x = F(.05); P.joy_range_y = F(.4); P.joy_range_w = F(.3); P.joy_range_h = F(.55);
         float rx = .14f * 1080 / 2400, ry = .14f, sx = 0, sxx = 0;
-        reset();
+        reset(); M.cursor_enabled = true;
         for (int i = 0; i < 200; i++) {
             S.keys[0] = 0x1A; step(1);
             float cx = M.joy_cx, cy = M.joy_cy;
@@ -658,14 +658,14 @@ int main(void)
         profile_t keep = P;
         P.node_count = 6;
         for (int k = 0; k < 6; k++) P.nodes[k] = (profile_node_t){NODE_HOLD, 0x1E + k, F(.1f + k * .12f), F(.5), 0, 0, 0, 0, 0, 0};
-        reset(); M.slot_limit = 7;
+        reset(); M.cursor_enabled = true; M.slot_limit = 7;
         for (int k = 0; k < 6; k++) S.keys[k] = 0x1E + k;
         step(5);
         assert(!M.touch[MAPPER_SLOTS - 1].down);
         int n = 0; for (int i = 0; i < 7; i++) n += M.touch[i].down;
         assert(n == 7 - 2 - (P.look_mode == LOOK_RELAY));      // 第 2 槽起（接力時第 3 槽起）到第 6 槽
         memset(S.keys, 0, sizeof S.keys); step(2);
-        reset();                                                // 預設 8 槽：6 個按鍵都按得下去
+        reset(); M.cursor_enabled = true;                                                // 預設 8 槽：6 個按鍵都按得下去
         for (int k = 0; k < 6; k++) S.keys[k] = 0x1E + k;
         step(5);
         n = 0; for (int i = 0; i < MAPPER_SLOTS; i++) n += M.touch[i].down;
@@ -686,6 +686,20 @@ int main(void)
         profile_parse(d, l, &q); free(d);
     }
     (void)b;
+    // NF_TOGGLE_CUR + cur_off_ms: turns on immediately, turns off after cur_off_ms
+    {
+        profile_t keep = P;
+        P.nodes[5] = (profile_node_t){NODE_HOLD, 0x15, F(.6), F(.5), 0, 0, NF_TOGGLE_CUR, 0, 0, 0, .cur_off_ms = 120};
+        P.node_count = 6;
+        reset(); M.cursor_enabled = true;
+        S.keys[0] = 0x15; step(1); assert(M.cursor_on); step(1); assert(M.cursor_active);
+        S.keys[0] = 0; step(10); assert(M.cursor_on);
+        S.keys[0] = 0x15; step(1); assert(M.cursor_on && M.cursor_off_pending);
+        S.keys[0] = 0; step(110); assert(M.cursor_on);
+        step(15); assert(!M.cursor_on); step(1); assert(!M.cursor_active);
+        P = keep;
+    }
+
     // Mutual-exclusion group (last-input priority + configurable gap)
     {
         profile_t keep = P;

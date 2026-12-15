@@ -96,7 +96,7 @@ final class Store {
                     .put("size", n.size).put("menuR", n.menuR).put("menuSens", n.menuSens)
                     .put("mode", n.mode).put("holdMs", n.holdMs).put("releaseMs", n.releaseMs).put("repeatMs", n.repeatMs).put("radius", n.radius).put("bagHold", n.bagHold)
                     .put("resetLook", n.resetLook).put("resetJoy", n.resetJoy).put("toggleCur", n.toggleCur)
-                    .put("resetLookMs", n.resetLookMs).put("resetJoyMs", n.resetJoyMs).put("group", n.group));
+                    .put("resetLookMs", n.resetLookMs).put("resetJoyMs", n.resetJoyMs).put("curOffMs", n.curOffMs).put("group", n.group));
         return o.put("nodes", ns);
     }
 
@@ -144,6 +144,7 @@ final class Store {
             n.toggleCur = j.optBoolean("toggleCur", false);
             n.resetLookMs = Math.max(0, Math.min(5000, j.optInt("resetLookMs", 50)));
             n.resetJoyMs = Math.max(0, Math.min(5000, j.optInt("resetJoyMs", 50)));
+            n.curOffMs = Math.max(0, Math.min(5000, j.optInt("curOffMs", 0)));
             n.group = Math.max(0, Math.min(3, j.optInt("group", 0)));
             p.nodes.add(n);
         }

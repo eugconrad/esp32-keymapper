@@ -24,7 +24,7 @@ final class Profile {
         int radius = RADIUS;                                      // 落點隨機半徑（遊戲畫面像素）
         boolean bagHold;                                          // 只對背包：true = 按住打開、放開關閉；false = 按一下切換
         boolean resetLook, resetJoy, toggleCur;
-        int resetLookMs = 50, resetJoyMs = 50;
+        int resetLookMs = 50, resetJoyMs = 50, curOffMs = 0;
         int group = 0;                                            // 0 = none, 1..3 = mutual-exclusion group
 
         Node() {}
@@ -49,7 +49,7 @@ final class Profile {
             k.x2 = x2; k.y2 = y2; k.size = size; k.menuR = menuR; k.menuSens = menuSens;
             k.mode = mode; k.holdMs = holdMs; k.releaseMs = releaseMs; k.repeatMs = repeatMs; k.radius = radius; k.bagHold = bagHold;
             k.resetLook = resetLook; k.resetJoy = resetJoy; k.toggleCur = toggleCur;
-            k.resetLookMs = resetLookMs; k.resetJoyMs = resetJoyMs; k.group = group;
+            k.resetLookMs = resetLookMs; k.resetJoyMs = resetJoyMs; k.curOffMs = curOffMs; k.group = group;
             return k;
         }
     }
@@ -221,7 +221,8 @@ final class Profile {
                 o.write(f); o.write(rad);
                 u16(o, k.type == MACRO ? k.holdMs : (f & 8) != 0 ? k.holdMs : 0);
                 u16(o, (f & 4) != 0 ? k.repeatMs : 0);
-                o.write(0); o.write(0);                           // 預留給步驟序列
+                if (v4) u16(o, k.toggleCur ? k.curOffMs : 0);
+                else { o.write(0); o.write(0); }                           // 預留給步驟序列
             }
             if (v4) {
                 u16(o, k.type == HOLD ? k.releaseMs : 0);
@@ -276,7 +277,7 @@ final class Profile {
             if (k.type == MENU || k.type == FREELOOK) { k.menuR = f(b, o + 6); k.menuSens = u16(b, o + 8) / 256f; }
             else { k.x2 = f(b, o + 6); k.y2 = f(b, o + 8); }
             if (v3) {
-                if (b[o + 17] != 0) return null;
+                if (!v4 && b[o + 17] != 0) return null;
                 int rawFl = b[o + 10] & 255;
                 int fl = rawFl & 15;
                 if (k.type == BAG) { k.bagHold = (fl & 1) != 0; fl = 0; }
@@ -292,6 +293,7 @@ final class Profile {
                 k.toggleCur = (rawFl & 64) != 0;
             }
             if (v4) {
+                if (k.toggleCur) k.curOffMs = u16(b, o + 16);
                 k.releaseMs = u16(b, o + 18);
                 if (k.resetLook) k.resetLookMs = u16(b, o + 20);
                 if (k.resetJoy) k.resetJoyMs = u16(b, o + 22);

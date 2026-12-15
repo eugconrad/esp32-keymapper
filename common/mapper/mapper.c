@@ -57,7 +57,7 @@ void mapper_release(mapper_t *m)
     memset(m->touch, 0, sizeof m->touch);
     memset(m->node, 0, sizeof m->node);
     for (int i = 0; i < PROFILE_MAX_NODES; i++) m->node[i].slot = -1;
-    m->cursor_active = m->cursor_on = m->suppress_left = m->cursor_gap = m->left_prev = m->menu_active = false;
+    m->cursor_active = m->cursor_on = m->cursor_off_pending = m->suppress_left = m->cursor_gap = m->left_prev = m->menu_active = false;
     m->press_seq = 0;
     for (int g = 0; g < 4; g++) { m->group_active[g] = -1; m->group_block_until[g] = 0; }
     m->sprint_latched = m->shift_prev = false;
@@ -549,8 +549,18 @@ static void trigger_common(mapper_t *m, const profile_t *p, int i, uint32_t now)
         m->joy_block_until = now + (n->reset_joy_ms ? n->reset_joy_ms : 1);
     }
     if ((f & NF_TOGGLE_CUR) && m->cursor_enabled) {
-        m->cursor_on = !m->cursor_on;
-        if (m->cursor_on) m->cursor_fresh = true;
+        if (!m->cursor_on) {
+            m->cursor_on = true;
+            m->cursor_fresh = true;
+            m->cursor_off_pending = false;
+        } else if (m->cursor_off_pending) {
+            m->cursor_off_pending = false;
+        } else if (n->cur_off_ms > 0) {
+            m->cursor_off_pending = true;
+            m->cursor_off_at = now + n->cur_off_ms;
+        } else {
+            m->cursor_on = false;
+        }
     }
 }
 
@@ -779,13 +789,23 @@ void mapper_step(mapper_t *m, const profile_t *p, const kmlink_state_t *in, uint
         if (toggle != m->toggle_prev && m->game_mode) {
             if (toggle) m->cursor_fresh = true;               // 每次按下都從設定的位置出現
             m->cursor_on = toggle;
+            m->cursor_off_pending = false;
         }
-    } else if (toggle && !m->toggle_prev && m->game_mode && m->cursor_enabled) m->cursor_fresh = m->cursor_on = !m->cursor_on;
+    } else if (toggle && !m->toggle_prev && m->game_mode && m->cursor_enabled) {
+        m->cursor_fresh = m->cursor_on = !m->cursor_on;
+        m->cursor_off_pending = false;
+    }
     m->toggle_prev = toggle;
     if (m->cursor_edit && m->cursor_enabled) {
         if (!m->cursor_on) { m->cursor_on = true; m->cursor_fresh = true; }
+        m->cursor_off_pending = false;
     } else if (!m->game_mode) {
         m->cursor_on = false;
+        m->cursor_off_pending = false;
+    }
+    if (m->cursor_off_pending && (int32_t)(now - m->cursor_off_at) >= 0) {
+        m->cursor_on = false;
+        m->cursor_off_pending = false;
     }
     kmlink_state_t filtered = *in;
     bool cursor = m->cursor_on && m->cursor_enabled;

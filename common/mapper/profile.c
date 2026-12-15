@@ -15,8 +15,8 @@ static uint16_t u16(const uint8_t *p) { return p[0] | (p[1] << 8); }
 // 版本 4 加上 [52]視角起點 x [54]y [56]閒置抬起毫秒 [58]群組切換間隙毫秒；標頭 60 byte
 // 之後每個節點：版本 1、2 為 10 byte：type code x y x2 y2（背包鍵 NODE_BAG：x y = 打開的位置，x2 y2 = 關閉的位置）
 //   版本 3 為 18 byte，再加 [10]觸發旗標 NF_* [11]落點半徑（0 = 預設） [12]hold_ms [14]repeat_ms
-//   [16]步驟起點 [17]步驟數（預留，目前必須為 0）
-//   版本 4 為 24 byte：[11]低 6 位落點半徑、高 2 位群組；[18]放開延遲 [20]重置視角 [22]重置搖桿
+//   [16]步驟起點 [17]步驟數（預留，必須為 0）
+//   版本 4 為 24 byte：[11]低 6 位落點半徑、高 2 位群組；[16]游標延遲關閉毫秒 [18]放開延遲 [20]重置視角 [22]重置搖桿
 // APP 和網頁只有用到版本 3 的功能時才寫版本 3，否則照舊寫版本 2
 bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
 {
@@ -32,7 +32,7 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
     for (int i = 0; i < n; i++) {
         const uint8_t *p = &d[head + i * node_len];
         if (p[0] < NODE_HOLD || p[0] > max_type) return false;
-        if (ver >= 3 && p[17] != 0) return false;
+        if (ver == 3 && p[17] != 0) return false;                // 版本 3 的步驟序列尚未支援；版本 4 起這裡是游標延遲關閉
     }
 
     *out = (profile_t){
@@ -75,6 +75,7 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
             k->repeat_ms = u16(p + 14);
         }
         if (ver >= 4) {
+            k->cur_off_ms = u16(p + 16);
             k->release_ms = u16(p + 18);
             k->reset_look_ms = u16(p + 20);
             k->reset_joy_ms = u16(p + 22);

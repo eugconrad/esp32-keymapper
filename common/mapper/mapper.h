@@ -19,9 +19,10 @@ typedef struct {
     bool cursor_on;                // 切換鍵按出來的游標（懸浮窗短暫失聯時保留，恢復後再顯示）
     bool cursor_fresh;             // 下次出現時回到設定的位置（只有按切換鍵叫出來時）
     bool cursor_edit;              // 編輯版面時自動啟用虛擬游標
+    bool cursor_off_pending;       // Delayed virtual cursor turn-off scheduled
     bool cursor_active, suppress_left, cursor_gap, left_prev, menu_active;
     float cursor_x, cursor_y, cursor_dx, cursor_dy;
-    uint32_t cursor_change_ms, cursor_press_ms;
+    uint32_t cursor_change_ms, cursor_press_ms, cursor_off_at;
 
     // 以下為內部狀態
     bool has_base, toggle_prev;

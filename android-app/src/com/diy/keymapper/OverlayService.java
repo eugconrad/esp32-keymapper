@@ -756,6 +756,8 @@ public class OverlayService extends Service implements UsbLink.Listener {
                 ui.slider(panel, "Пауза возврата джойстика", "%.0f ms", n.resetJoyMs, 0, 1000, false, v -> n.resetJoyMs = Math.round(v / 10) * 10, this::commit);
             ui.toggle(panel, "Переключить курсор мыши", "При нажатии клавиши включает или выключает виртуальный курсор.", n.toggleCur,
                     v -> { n.toggleCur = v; commit(); again.run(); });
+            if (n.toggleCur)
+                ui.slider(panel, "Задержка откл. курсора", "%.0f ms", n.curOffMs, 0, 1000, false, v -> n.curOffMs = Math.round(v / 10) * 10, this::commit);
             ui.segments(panel, "Группа вытеснения", new String[]{"Нет", "Гр. 1", "Гр. 2", "Гр. 3"}, n.group,
                     k -> { n.group = k; commit(); again.run(); });
             if (n.group > 0) {
