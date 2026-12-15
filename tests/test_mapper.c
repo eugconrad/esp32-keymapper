@@ -686,5 +686,38 @@ int main(void)
         profile_parse(d, l, &q); free(d);
     }
     (void)b;
+    // Mutual-exclusion group (last-input priority + configurable gap)
+    {
+        profile_t keep = P;
+        P.group_gap_ms = 10;
+        P.nodes[5] = (profile_node_t){NODE_HOLD, 0x14, F(.2), F(.3), 0, 0, 0, 0, .group = 1};   // Q
+        P.nodes[6] = (profile_node_t){NODE_HOLD, 0x08, F(.4), F(.3), 0, 0, 0, 0, .group = 1};   // E
+        P.node_count = 7;
+        reset(); M.cursor_enabled = true;
+        // Press Q -> Q down immediately
+        S.keys[0] = 0x14; step(1);
+        assert(M.node[5].slot >= 0 && M.node[6].slot < 0);
+        step(30);
+        // Also press E while holding Q -> Q lifts immediately, E waits 10ms then presses
+        S.keys[1] = 0x08; step(1);
+        assert(M.node[5].slot < 0 && M.node[6].slot < 0);
+        step(8);
+        assert(M.node[5].slot < 0 && M.node[6].slot < 0);
+        step(2);
+        assert(M.node[5].slot < 0 && M.node[6].slot >= 0);
+        step(30);
+        // Release E while still holding Q -> E lifts immediately, Q waits 10ms then returns
+        S.keys[1] = 0; step(1);
+        assert(M.node[6].slot < 0 && M.node[5].slot < 0);
+        step(8);
+        assert(M.node[6].slot < 0 && M.node[5].slot < 0);
+        step(2);
+        assert(M.node[6].slot < 0 && M.node[5].slot >= 0);
+        // Release Q -> both off
+        S.keys[0] = 0; step(30);
+        assert(M.node[5].slot < 0 && M.node[6].slot < 0);
+        P = keep;
+    }
+
     puts("mapper 全部通過");
 }

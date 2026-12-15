@@ -12,9 +12,11 @@ static uint16_t u16(const uint8_t *p) { return p[0] | (p[1] << 8); }
 //        bit2..7 = 遊戲游標靈敏度 v（2026-12-12 起；舊韌體忽略，照舊 1 倍）：0 = 1 倍，1..63 = 2^((v-32)/16) 倍（約 0.26～3.8）
 // 版本 3 加上 [43]步驟數（預留給步驟序列，目前必須為 0）
 //   [44]輪盤隨機框 x [46]y [48]w（0 = 不隨機） [50]h
+// 版本 4 加上 [52]視角起點 x [54]y [56]閒置抬起毫秒 [58]群組切換間隙毫秒；標頭 60 byte
 // 之後每個節點：版本 1、2 為 10 byte：type code x y x2 y2（背包鍵 NODE_BAG：x y = 打開的位置，x2 y2 = 關閉的位置）
 //   版本 3 為 18 byte，再加 [10]觸發旗標 NF_* [11]落點半徑（0 = 預設） [12]hold_ms [14]repeat_ms
 //   [16]步驟起點 [17]步驟數（預留，目前必須為 0）
+//   版本 4 為 24 byte：[11]低 6 位落點半徑、高 2 位群組；[18]放開延遲 [20]重置視角 [22]重置搖桿
 // APP 和網頁只有用到版本 3 的功能時才寫版本 3，否則照舊寫版本 2
 bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
 {
@@ -58,6 +60,7 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         out->look_start_x = u16(&d[52]);
         out->look_start_y = u16(&d[54]);
         out->look_idle_ms = u16(&d[56]);
+        out->group_gap_ms = u16(&d[58]);
     }
     for (int i = 0; i < n; i++) {
         const uint8_t *p = &d[head + i * node_len];
@@ -65,7 +68,9 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         *k = (profile_node_t){p[0], p[1], u16(p + 2), u16(p + 4), u16(p + 6), u16(p + 8), .radius = PROFILE_RADIUS_DEFAULT};
         if (ver >= 3) {
             k->flags = p[10] & (NF_MASK | NF_COMMON_MASK);
-            if (p[11]) k->radius = p[11];
+            uint8_t r = p[11] & 63;
+            if (r) k->radius = r;
+            if (ver >= 4) k->group = p[11] >> 6;
             k->hold_ms = u16(p + 12);
             k->repeat_ms = u16(p + 14);
         }

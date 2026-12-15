@@ -25,6 +25,7 @@ final class Profile {
         boolean bagHold;                                          // 只對背包：true = 按住打開、放開關閉；false = 按一下切換
         boolean resetLook, resetJoy, toggleCur;
         int resetLookMs = 50, resetJoyMs = 50;
+        int group = 0;                                            // 0 = none, 1..3 = mutual-exclusion group
 
         Node() {}
         Node(int type, int code, float x, float y) { this.type = type; this.code = code; this.x = x; this.y = y; x2 = Math.min(1, x + .1f); y2 = y; }
@@ -48,7 +49,7 @@ final class Profile {
             k.x2 = x2; k.y2 = y2; k.size = size; k.menuR = menuR; k.menuSens = menuSens;
             k.mode = mode; k.holdMs = holdMs; k.releaseMs = releaseMs; k.repeatMs = repeatMs; k.radius = radius; k.bagHold = bagHold;
             k.resetLook = resetLook; k.resetJoy = resetJoy; k.toggleCur = toggleCur;
-            k.resetLookMs = resetLookMs; k.resetJoyMs = resetJoyMs;
+            k.resetLookMs = resetLookMs; k.resetJoyMs = resetJoyMs; k.group = group;
             return k;
         }
     }
@@ -82,6 +83,7 @@ final class Profile {
     float sensX = 1f, sensY = 1f;                                 // 每個鼠標計數移動的像素
     int lookMode = 0;                                             // 邊緣換手：0 單指 1 雙指接力 2 單指穩定
     int touchMs = 0;                                              // 觸控回報最短間隔（毫秒），0 = 每毫秒；有些遊戲收太密會卡
+    int groupGapMs = 10;                                          // Зазор переключения в группе вытеснения (мс)
     final List<Node> nodes = new ArrayList<>();
 
     float sprintY() { return Math.max(0, joyY - joyR * sprintReach); }
@@ -125,7 +127,7 @@ final class Profile {
         cursorX = o.cursorX; cursorY = o.cursorY; cursorSens = o.cursorSens;
         lookX = o.lookX; lookY = o.lookY; lookW = o.lookW; lookH = o.lookH;
         lookStartX = o.lookStartX; lookStartY = o.lookStartY; lookIdleMs = o.lookIdleMs;
-        sensX = o.sensX; sensY = o.sensY; lookMode = o.lookMode; touchMs = o.touchMs;
+        sensX = o.sensX; sensY = o.sensY; lookMode = o.lookMode; touchMs = o.touchMs; groupGapMs = o.groupGapMs;
         List<Node> copy = new ArrayList<>();
         for (Node n : o.nodes) copy.add(n.copy());
         nodes.clear();
@@ -165,11 +167,11 @@ final class Profile {
     }
 
     boolean needsV4() {
-        if (lookIdleMs != 300) return true;
+        if (lookIdleMs != 300 || groupGapMs != 10) return true;
         if (lookOn && (Math.abs(lookStartX - (lookX + lookW / 2)) > 1e-4f || Math.abs(lookStartY - (lookY + lookH / 2)) > 1e-4f)) return true;
         for (int i = 0; i < Math.min(nodes.size(), MAX_NODES); i++) {
             Node k = nodes.get(i);
-            if (k.type >= MACRO || k.releaseMs > 0 || k.resetLook || k.resetJoy || k.toggleCur) return true;
+            if (k.type >= MACRO || k.releaseMs > 0 || k.resetLook || k.resetJoy || k.toggleCur || k.group > 0) return true;
         }
         return false;
     }
@@ -204,7 +206,7 @@ final class Profile {
         if (v4) {
             frac(o, lookStartX); frac(o, lookStartY);
             u16(o, lookIdleMs);
-            u16(o, 0);
+            u16(o, groupGapMs);
         }
         for (int i = 0; i < n; i++) {
             Node k = nodes.get(i);
@@ -214,7 +216,9 @@ final class Profile {
             else { frac(o, k.x2); frac(o, k.y2); }
             if (v3) {
                 int f = k.flags();
-                o.write(f); o.write(k.radius == RADIUS ? 0 : Math.max(1, Math.min(255, k.radius)));
+                int rad = k.radius == RADIUS ? 0 : Math.max(1, Math.min(63, k.radius));
+                if (v4) rad |= (k.group & 3) << 6;
+                o.write(f); o.write(rad);
                 u16(o, k.type == MACRO ? k.holdMs : (f & 8) != 0 ? k.holdMs : 0);
                 u16(o, (f & 4) != 0 ? k.repeatMs : 0);
                 o.write(0); o.write(0);                           // 預留給步驟序列
@@ -262,6 +266,7 @@ final class Profile {
             p.lookStartX = f(b, 52);
             p.lookStartY = f(b, 54);
             p.lookIdleMs = u16(b, 56);
+            p.groupGapMs = u16(b, 58);
         }
         int maxType = v4 ? FREELOOK : v2 ? BAG : SWIPE;
         for (int i = 0; i < count; i++) {
@@ -278,7 +283,10 @@ final class Profile {
                 k.mode = (fl & 2) != 0 ? MODE_TAP_RELEASE : (fl & 4) != 0 ? MODE_REPEAT : (fl & 1) != 0 ? MODE_TAP_PRESS : MODE_HOLD;
                 if ((fl & 8) != 0 || k.type == MACRO) k.holdMs = u16(b, o + 12);
                 if ((fl & 4) != 0) k.repeatMs = u16(b, o + 14);
-                if (b[o + 11] != 0) k.radius = b[o + 11] & 255;
+                int rb = b[o + 11] & 255;
+                int r = rb & 63;
+                if (r != 0) k.radius = r;
+                if (v4) k.group = rb >> 6;
                 k.resetLook = (rawFl & 16) != 0;
                 k.resetJoy = (rawFl & 32) != 0;
                 k.toggleCur = (rawFl & 64) != 0;

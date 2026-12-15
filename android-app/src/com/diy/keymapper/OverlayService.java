@@ -755,7 +755,14 @@ public class OverlayService extends Service implements UsbLink.Listener {
             if (n.resetJoy)
                 ui.slider(panel, "Пауза возврата джойстика", "%.0f ms", n.resetJoyMs, 0, 1000, false, v -> n.resetJoyMs = Math.round(v / 10) * 10, this::commit);
             ui.toggle(panel, "Переключить курсор мыши", "При нажатии клавиши включает или выключает виртуальный курсор.", n.toggleCur,
-                    v -> { n.toggleCur = v; commit(); });
+                    v -> { n.toggleCur = v; commit(); again.run(); });
+            ui.segments(panel, "Группа вытеснения", new String[]{"Нет", "Гр. 1", "Гр. 2", "Гр. 3"}, n.group,
+                    k -> { n.group = k; commit(); again.run(); });
+            if (n.group > 0) {
+                ui.slider(panel, "Зазор переключения", "%.0f ms", p.groupGapMs, 0, 200, false,
+                        v -> p.groupGapMs = Math.round(v / 5) * 5, this::commit);
+                ui.note(panel, "В группе активна только последняя нажатая кнопка. При её отпускании возвращается зажатая ранее.", ui.sub);
+            }
             remove("Удалить кнопку", () -> p.nodes.remove(n));
             if (n.code == 0) key.performClick();          // 新按鍵直接等待綁定
         } else if (item == EditorView.JOYSTICK) {

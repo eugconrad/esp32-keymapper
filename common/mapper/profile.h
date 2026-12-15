@@ -64,6 +64,7 @@ typedef struct {
     uint16_t x, y, x2, y2;
     uint8_t flags;                 // NF_*，版本 2 以前為 0
     uint8_t radius;                // 落點隨機半徑（設定畫面像素）
+    uint8_t group;                 // 0 = none, 1..3 = mutual-exclusion group (last-input priority)
     uint16_t hold_ms, repeat_ms;
     uint16_t release_ms;           // Delay before lifting finger on key release (NODE_HOLD)
     uint16_t reset_look_ms;        // Camera reset block duration (ms)
@@ -89,6 +90,7 @@ typedef struct {
     uint8_t sprint_angle;          // 奔跑時按左右鍵，觸點繞輪盤中心偏轉的角度（度）
     bool sprint_toggle;            // 奔跑方式：false = 按住 Shift 奔跑，true = 按一下 Shift 切換（再按一下才取消）
     uint8_t touch_ms;              // 觸控回報最短間隔（毫秒），0 = 每毫秒；手指按下或抬起一律立刻送
+    uint16_t group_gap_ms;         // Gap (ms) between releasing old key and pressing new key in a group
     uint8_t node_count;
     profile_node_t nodes[PROFILE_MAX_NODES];
 } profile_t;

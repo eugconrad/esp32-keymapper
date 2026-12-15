@@ -89,14 +89,14 @@ final class Store {
         o.put("cursorX", p.cursorX).put("cursorY", p.cursorY);
         o.put("lookOn", p.lookOn).put("lookX", p.lookX).put("lookY", p.lookY).put("lookW", p.lookW).put("lookH", p.lookH);
         o.put("lookStartX", p.lookStartX).put("lookStartY", p.lookStartY).put("lookIdleMs", p.lookIdleMs);
-        o.put("sensX", p.sensX).put("sensY", p.sensY).put("lookMode", p.lookMode).put("touchMs", p.touchMs);
+        o.put("sensX", p.sensX).put("sensY", p.sensY).put("lookMode", p.lookMode).put("touchMs", p.touchMs).put("groupGapMs", p.groupGapMs);
         JSONArray ns = new JSONArray();
         for (Profile.Node n : p.nodes)
             ns.put(new JSONObject().put("type", n.type).put("code", n.code).put("x", n.x).put("y", n.y).put("x2", n.x2).put("y2", n.y2)
                     .put("size", n.size).put("menuR", n.menuR).put("menuSens", n.menuSens)
                     .put("mode", n.mode).put("holdMs", n.holdMs).put("releaseMs", n.releaseMs).put("repeatMs", n.repeatMs).put("radius", n.radius).put("bagHold", n.bagHold)
                     .put("resetLook", n.resetLook).put("resetJoy", n.resetJoy).put("toggleCur", n.toggleCur)
-                    .put("resetLookMs", n.resetLookMs).put("resetJoyMs", n.resetJoyMs));
+                    .put("resetLookMs", n.resetLookMs).put("resetJoyMs", n.resetJoyMs).put("group", n.group));
         return o.put("nodes", ns);
     }
 
@@ -125,6 +125,7 @@ final class Store {
         p.sensX = f(o, "sensX"); p.sensY = f(o, "sensY");
         p.lookMode = o.optInt("lookMode", 0);            // 舊存檔沒有這一項
         p.touchMs = Math.max(0, Math.min(20, o.optInt("touchMs", 0)));
+        p.groupGapMs = Math.max(0, Math.min(500, o.optInt("groupGapMs", 10)));
         JSONArray ns = o.getJSONArray("nodes");
         for (int i = 0; i < ns.length(); i++) {
             JSONObject j = ns.getJSONObject(i);
@@ -143,6 +144,7 @@ final class Store {
             n.toggleCur = j.optBoolean("toggleCur", false);
             n.resetLookMs = Math.max(0, Math.min(5000, j.optInt("resetLookMs", 50)));
             n.resetJoyMs = Math.max(0, Math.min(5000, j.optInt("resetJoyMs", 50)));
+            n.group = Math.max(0, Math.min(3, j.optInt("group", 0)));
             p.nodes.add(n);
         }
         return p;

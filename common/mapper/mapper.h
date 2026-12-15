@@ -66,8 +66,11 @@ typedef struct {
     uint8_t catchup_steps;                 // 剩餘幾步補完換手期間累積的位移
     uint8_t look_slot;                     // 目前負責視角的手指
     uint32_t look_block_until, joy_block_until;
+    uint32_t press_seq;
+    int8_t group_active[4];
+    uint32_t group_block_until[4];
     // mx/my：多功能鍵被鼠標拖動的距離（像素）。phase/key_ms/gap_ms：有觸發旗標的按鍵（見 step_flagged）
-    struct { bool pressed, latched, releasing; int8_t slot; uint8_t phase, taps; uint32_t start_ms, key_ms, gap_ms, rel_ms; float dx, dy, mx, my; } node[PROFILE_MAX_NODES];
+    struct { bool pressed, latched, releasing, phys_down; int8_t slot; uint8_t phase, taps; uint32_t start_ms, key_ms, gap_ms, rel_ms, seq; float dx, dy, mx, my; } node[PROFILE_MAX_NODES];
 } mapper_t;
 
 void mapper_init(mapper_t *m);

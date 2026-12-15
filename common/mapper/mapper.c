@@ -58,6 +58,8 @@ void mapper_release(mapper_t *m)
     memset(m->node, 0, sizeof m->node);
     for (int i = 0; i < PROFILE_MAX_NODES; i++) m->node[i].slot = -1;
     m->cursor_active = m->cursor_on = m->suppress_left = m->cursor_gap = m->left_prev = m->menu_active = false;
+    m->press_seq = 0;
+    for (int g = 0; g < 4; g++) { m->group_active[g] = -1; m->group_block_until[g] = 0; }
     m->sprint_latched = m->shift_prev = false;
     m->joy_ta = m->joy_tb = -1;
     reset_look(m);
@@ -655,12 +657,39 @@ static void step_flagged(mapper_t *m, const profile_t *p, int i, bool held, uint
 
 static void step_nodes(mapper_t *m, const profile_t *p, const kmlink_state_t *in, int32_t wheel, uint32_t now)
 {
+    int8_t winner[4] = {-1, -1, -1, -1};
+    uint32_t best_seq[4] = {0};
+    for (int i = 0; i < p->node_count; i++) {
+        uint8_t g = p->nodes[i].group;
+        if (g < 1 || g > 3) continue;
+        bool pd = mapper_code_down(in, p->nodes[i].code) && !(m->cursor_active && p->nodes[i].code == CODE_MOUSE_LEFT);
+        if (pd && !m->node[i].phys_down) m->node[i].seq = ++m->press_seq;
+        else if (!pd) m->node[i].seq = 0;
+        m->node[i].phys_down = pd;
+        if (m->node[i].seq > best_seq[g]) { best_seq[g] = m->node[i].seq; winner[g] = i; }
+    }
+    for (int g = 1; g <= 3; g++) {
+        if (m->group_active[g] != winner[g]) {
+            if (m->group_active[g] >= 0 && winner[g] >= 0 && p->group_gap_ms > 0)
+                m->group_block_until[g] = now + p->group_gap_ms;
+            m->group_active[g] = winner[g];
+        }
+    }
+
     // 先處理抬起，讓槽位可以馬上被新按鍵使用
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < p->node_count; i++) {
             const profile_node_t *n = &p->nodes[i];
             bool is_wheel = n->code == CODE_WHEEL_UP || n->code == CODE_WHEEL_DOWN;
             bool down = is_wheel ? (n->code == CODE_WHEEL_UP ? wheel > 0 : wheel < 0) : mapper_code_down(in, n->code);
+            if (n->group >= 1 && n->group <= 3) {
+                uint8_t g = n->group;
+                down = (i == winner[g]) && ((int32_t)(now - m->group_block_until[g]) >= 0);
+                if (down && pass == 1) {
+                    for (int j = 0; j < p->node_count; j++)
+                        if (j != i && p->nodes[j].group == g && m->node[j].slot >= 0) { down = false; break; }
+                }
+            }
             int8_t *slot = &m->node[i].slot;
             uint32_t age = now - m->node[i].start_ms;
             bool flagged = n->type == NODE_HOLD && ((n->flags & NF_MASK) || n->release_ms > 0) && !is_wheel;
