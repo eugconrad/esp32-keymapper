@@ -791,6 +791,16 @@ int main(void)
             assert(M.touch[1].y >= .299f && M.touch[1].y <= .501f);
         }
 
+        // NF_TOGGLE_CUR while camera look is active: lifts look immediately, node still presses, carry cleared
+        P.nodes[5] = (profile_node_t){NODE_HOLD, 0x15, F(.6), F(.5), 0, 0, NF_TOGGLE_CUR, 0, 0, 0};
+        P.node_count = 6;
+        reset(); M.cursor_enabled = true;
+        S.x += 10; step(10);
+        assert(M.touch[1].down);
+        S.keys[0] = 0x15; step(1);
+        assert(M.cursor_on && !M.touch[1].down && M.node[5].slot >= 0 && M.carry_x == 0 && M.carry_y == 0);
+        step(1);
+        assert(M.cursor_active && !M.touch[1].down && M.node[5].slot >= 0);
         P = keep;
     }
 

@@ -580,6 +580,10 @@ static void trigger_common(mapper_t *m, const profile_t *p, int i, uint32_t now)
             m->cursor_on = true;
             m->cursor_fresh = true;
             m->cursor_off_pending = false;
+            m->touch[1].down = false;
+            if (p->look_mode == LOOK_RELAY) m->touch[2].down = false;
+            reset_look(m);
+            m->carry_x = m->carry_y = 0;
         } else if (m->cursor_off_pending) {
             m->cursor_off_pending = false;
         } else if (n->cur_off_ms > 0) {
@@ -861,6 +865,8 @@ void mapper_step(mapper_t *m, const profile_t *p, const kmlink_state_t *in, uint
         m->touch[1].down = false;
         if (p->look_mode == LOOK_RELAY) m->touch[2].down = false;
         reset_look(m);
+        m->carry_x = m->carry_y = 0;
+        m->look_last_ms = now;
         // 同一觸點 ID 重用前，讓手機有時間收到抬起。
         m->cursor_change_ms = now;
         m->cursor_gap = was_down;
