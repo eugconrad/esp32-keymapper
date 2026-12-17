@@ -799,11 +799,21 @@ public class OverlayService extends Service implements UsbLink.Listener {
             panel.addView(center, lp2);
         } else {
             ui.lookSettings(panel, p, () -> {
+                if (canvas != null) canvas.invalidate();
                 commit();
                 h.post(() -> { if (canvas != null && canvas.selected == EditorView.LOOK) showPanel(EditorView.LOOK); });
             });
-            ui.note(panel, "Точку «Старт» (начало касания камеры) можно перетащить в редакторе.", ui.sub);
-            Button center = ui.button("Старт в центр зоны", false, () -> { p.lookStartX = p.lookX + p.lookW / 2; p.lookStartY = p.lookY + p.lookH / 2; canvas.invalidate(); commit(); });
+            Button center = ui.button("Старт в центр зоны", false, () -> {
+                if (p.lookZoneOn) {
+                    p.lookStartX = Math.max(0, Math.min(1 - p.lookStartW, p.lookX + (p.lookW - p.lookStartW) / 2));
+                    p.lookStartY = Math.max(0, Math.min(1 - p.lookStartH, p.lookY + (p.lookH - p.lookStartH) / 2));
+                } else {
+                    p.lookStartX = p.lookX + p.lookW / 2;
+                    p.lookStartY = p.lookY + p.lookH / 2;
+                }
+                canvas.invalidate();
+                commit();
+            });
             LinearLayout.LayoutParams lp2 = Ui.lp(-1, -2, 0);
             lp2.topMargin = ui.px(10);
             panel.addView(center, lp2);

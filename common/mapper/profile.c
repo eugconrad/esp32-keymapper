@@ -23,7 +23,7 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
 {
     if (len < PROFILE_HEADER_V1 || d[0] != 'K' || d[1] != 'M' || d[2] < 1 || d[2] > PROFILE_VERSION) return false;
     uint8_t ver = d[2];
-    size_t head = ver == 1 ? PROFILE_HEADER_V1 : ver == 2 ? PROFILE_HEADER_V2 : ver == 3 ? PROFILE_HEADER_V3 : ver == 4 ? PROFILE_HEADER_V4 : PROFILE_HEADER_LEN;
+    size_t head = ver == 1 ? PROFILE_HEADER_V1 : ver == 2 ? PROFILE_HEADER_V2 : ver == 3 ? PROFILE_HEADER_V3 : ver == 4 ? PROFILE_HEADER_V4 : ver == 5 ? PROFILE_HEADER_V5 : PROFILE_HEADER_LEN;
     size_t node_len = ver >= 4 ? PROFILE_NODE_LEN : ver == 3 ? PROFILE_NODE_V3 : PROFILE_NODE_V2;
     uint8_t n = d[5];
     if (len < head || d[3] > 3 || n > PROFILE_MAX_NODES || len != head + (size_t)n * node_len) return false;
@@ -64,7 +64,13 @@ bool profile_parse(const uint8_t *d, size_t len, profile_t *out)
         out->look_idle_ms = u16(&d[56]);
         out->group_gap_ms = u16(&d[58]);
     }
-    if (ver >= 5) out->look_radius = u16(&d[60]);
+    if (ver >= 6 && u16(&d[60]) > 0 && u16(&d[62]) > 0) {
+        out->look_start_w = u16(&d[60]);
+        out->look_start_h = u16(&d[62]);
+        out->look_radius = 0;
+    } else if (ver >= 5) {
+        out->look_radius = u16(&d[60]);
+    }
     for (int i = 0; i < n; i++) {
         const uint8_t *p = &d[head + i * node_len];
         profile_node_t *k = &out->nodes[i];

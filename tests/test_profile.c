@@ -78,19 +78,29 @@ int main(int c, char **v)
         b5[56] = 0x2C; b5[57] = 0x01;       // look_idle_ms = 300
         b5[58] = 10; b5[59] = 0;            // group_gap_ms = 10
         b5[60] = 12; b5[61] = 0;            // look_radius = 12
-        for (int i = 0; i < cnt; i++) memcpy(b5 + PROFILE_HEADER_LEN + i * PROFILE_NODE_LEN, b + PROFILE_HEADER_V3 + i * PROFILE_NODE_V3, PROFILE_NODE_V3);
-        size_t n5 = PROFILE_HEADER_LEN + (size_t)cnt * PROFILE_NODE_LEN;
+        for (int i = 0; i < cnt; i++) memcpy(b5 + PROFILE_HEADER_V5 + i * PROFILE_NODE_LEN, b + PROFILE_HEADER_V3 + i * PROFILE_NODE_V3, PROFILE_NODE_V3);
+        size_t n5 = PROFILE_HEADER_V5 + (size_t)cnt * PROFILE_NODE_LEN;
         assert(profile_parse(b5, n5, &p) && p.look_radius == 12 && p.look_idle_ms == 300 && p.group_gap_ms == 10);
         assert(p.nodes[7].type == NODE_BAG && p.nodes[0].radius == PROFILE_RADIUS_DEFAULT);
         static uint8_t b4[PROFILE_MAX_LEN];
         memcpy(b4, b5, PROFILE_HEADER_V4);
-        memcpy(b4 + PROFILE_HEADER_V4, b5 + PROFILE_HEADER_LEN, (size_t)cnt * PROFILE_NODE_LEN);
+        memcpy(b4 + PROFILE_HEADER_V4, b5 + PROFILE_HEADER_V5, (size_t)cnt * PROFILE_NODE_LEN);
         b4[2] = 4;
         size_t n4 = PROFILE_HEADER_V4 + (size_t)cnt * PROFILE_NODE_LEN;
         assert(profile_parse(b4, n4, &p) && p.look_radius == PROFILE_LOOK_RADIUS_DEFAULT && p.look_idle_ms == 300 && p.group_gap_ms == 10);
         assert(!profile_parse(b4, n5, &p));
         b5[2] = 6; assert(!profile_parse(b5, n5, &p)); b5[2] = 5;
         assert(!profile_parse(b5, n5 - 1, &p));
+        // v6: camera start zone (look_start_w, look_start_h)
+        static uint8_t b6[PROFILE_MAX_LEN];
+        memcpy(b6, b5, PROFILE_HEADER_V5);
+        b6[2] = 6;
+        b6[60] = 0x9A; b6[61] = 0x19;       // look_start_w ≈ 0.10
+        b6[62] = 0x33; b6[63] = 0x33;       // look_start_h ≈ 0.20
+        memcpy(b6 + PROFILE_HEADER_LEN, b5 + PROFILE_HEADER_V5, (size_t)cnt * PROFILE_NODE_LEN);
+        size_t n6 = PROFILE_HEADER_LEN + (size_t)cnt * PROFILE_NODE_LEN;
+        assert(profile_parse(b6, n6, &p) && p.look_start_w == 0x199A && p.look_start_h == 0x3333 && p.look_radius == 0);
+        b6[2] = 7; assert(!profile_parse(b6, n6, &p)); b6[2] = 6;
     }
     // 輪盤手勢：APP 分析 30 次模擬採樣寫出的模型（見 Dump.java 的 hand）
     {

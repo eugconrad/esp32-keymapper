@@ -50,13 +50,25 @@ final class EditorView extends View {
             stroke(0xFF42A5F5); c.drawRect(l, t, r, b, paint);
             text(c, "Зона обзора", (l + r) / 2, (t + b) / 2);
             grip(c, r, b);
-            float sx = px(p.lookStartX), sy = py(p.lookStartY), sk = 11 * dp;
-            stroke(0xFF90CAF9);
-            c.drawLine(sx - sk, sy, sx + sk, sy, paint);
-            c.drawLine(sx, sy - sk, sx, sy + sk, paint);
-            c.drawCircle(sx, sy, 6 * dp, paint);
-            fill(0xFFE3F2FD); paint.setTextSize(10 * dp);
-            c.drawText("Старт", sx, sy + sk + 11 * dp, paint);
+            if (p.lookZoneOn) {
+                float sl = px(p.lookStartX), st = py(p.lookStartY), sr = px(p.lookStartX + p.lookStartW), sb = py(p.lookStartY + p.lookStartH);
+                fill(0x1A90CAF9); c.drawRect(sl, st, sr, sb, paint);
+                stroke(0xCC90CAF9);
+                paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{6 * dp, 5 * dp}, 0));
+                c.drawRect(sl, st, sr, sb, paint);
+                paint.setPathEffect(null);
+                fill(0xFFE3F2FD); paint.setTextSize(10 * dp);
+                c.drawText("Зона старта", (sl + sr) / 2, (st + sb) / 2 + 4 * dp, paint);
+                grip(c, sr, sb);
+            } else {
+                float sx = px(p.lookStartX), sy = py(p.lookStartY), sk = 11 * dp;
+                stroke(0xFF90CAF9);
+                c.drawLine(sx - sk, sy, sx + sk, sy, paint);
+                c.drawLine(sx, sy - sk, sx, sy + sk, paint);
+                c.drawCircle(sx, sy, 6 * dp, paint);
+                fill(0xFFE3F2FD); paint.setTextSize(10 * dp);
+                c.drawText("Старт", sx, sy + sk + 11 * dp, paint);
+            }
         }
         if (p.joyOn && p.joyRangeOn) {                  // 輪盤中心隨機出現的範圍
             float l = px(p.joyRangeX), t = py(p.joyRangeY), r = px(p.joyRangeX + p.joyRangeW), b = py(p.joyRangeY + p.joyRangeH);
@@ -198,7 +210,15 @@ final class EditorView extends View {
             if (near(x, y, px(n.x), py(n.y), Math.max(24, radius(n) / dp + 3))) { drag = n; return; }
             if ((n.type == Profile.SWIPE || n.type == Profile.BAG || n.type == Profile.MACRO) && near(x, y, px(n.x2), py(n.y2), 20)) { drag = n; handle = true; return; }
         }
-        if (p.lookOn && near(x, y, px(p.lookStartX), py(p.lookStartY), 22)) { drag = LOOK; lookStart = true; return; }
+        if (p.lookOn) {
+            if (p.lookZoneOn) {
+                float sr = px(p.lookStartX + p.lookStartW), sb = py(p.lookStartY + p.lookStartH);
+                if (near(x, y, sr, sb, 20)) { drag = LOOK; lookStart = handle = true; return; }
+                if (x >= px(p.lookStartX) && x <= sr && y >= py(p.lookStartY) && y <= sb) { drag = LOOK; lookStart = true; return; }
+            } else if (near(x, y, px(p.lookStartX), py(p.lookStartY), 22)) {
+                drag = LOOK; lookStart = true; return;
+            }
+        }
         if (near(x, y, px(p.cursorX), py(p.cursorY), 22)) { drag = CURSOR; return; }
         if (p.joyOn) {
             float r = p.joyR * screenH;
@@ -259,13 +279,15 @@ final class EditorView extends View {
             else if (handle) p.setJoyR(clamp(p.joyR + dx * screenW / screenH, .04f, .4f));
             else { p.joyX = clamp(p.joyX + dx, 0, 1); p.joyY = clamp(p.joyY + dy, 0, 1); }
         } else if (drag == LOOK) {
-            if (lookStart) { p.lookStartX = clamp(p.lookStartX + dx, 0, 1); p.lookStartY = clamp(p.lookStartY + dy, 0, 1); }
+            if (lookStart && p.lookZoneOn && handle) { p.lookStartW = clamp(p.lookStartW + dx, .03f, 1 - p.lookStartX); p.lookStartH = clamp(p.lookStartH + dy, .03f, 1 - p.lookStartY); }
+            else if (lookStart && p.lookZoneOn) { p.lookStartX = clamp(p.lookStartX + dx, 0, 1 - p.lookStartW); p.lookStartY = clamp(p.lookStartY + dy, 0, 1 - p.lookStartH); }
+            else if (lookStart) { p.lookStartX = clamp(p.lookStartX + dx, 0, 1); p.lookStartY = clamp(p.lookStartY + dy, 0, 1); }
             else if (handle) { p.lookW = clamp(p.lookW + dx, .08f, 1 - p.lookX); p.lookH = clamp(p.lookH + dy, .12f, 1 - p.lookY); }
             else {
                 float ox = p.lookX, oy = p.lookY;
                 p.lookX = clamp(p.lookX + dx, 0, 1 - p.lookW); p.lookY = clamp(p.lookY + dy, 0, 1 - p.lookH);
-                p.lookStartX = clamp(p.lookStartX + (p.lookX - ox), 0, 1);
-                p.lookStartY = clamp(p.lookStartY + (p.lookY - oy), 0, 1);
+                p.lookStartX = clamp(p.lookStartX + (p.lookX - ox), 0, 1 - (p.lookZoneOn ? p.lookStartW : 0));
+                p.lookStartY = clamp(p.lookStartY + (p.lookY - oy), 0, 1 - (p.lookZoneOn ? p.lookStartH : 0));
             }
         }
     }

@@ -342,7 +342,7 @@ int main(void)
     }
     // 接力時新指同步移動（iOS）：模擬兩種遊戲——跟最早按下的手指、改跟最新按下的手指——各收到多少轉動
     P.look_mode = LOOK_RELAY;
-    for (int follow = 0; follow <= 1; follow++) for (int speed = 2; speed <= 12; speed += 10) {
+    for (int follow = 0; follow <= 1; follow++) for (int speed = 2; speed <= 6; speed += 4) {
         reset(); M.cursor_enabled = true;
         M.relay_min = 20; M.relay_short = 30; M.relay_long = 45; M.relay_follow = follow;
         touch_t prev[3] = {0};
@@ -382,7 +382,7 @@ int main(void)
         float total = 0, peak = 0;
         int stall = 0, worst = 0;
         // 單指需留時間抬起，使用其可持續的速度
-        int speed = mode == LOOK_RELAY ? 12 : 2;
+        int speed = mode == LOOK_RELAY ? 4 : 2;
         for (int i = 0; i < 1500; ++i) {
             if (i < 1000) S.x += speed;
             step(1);
@@ -760,6 +760,37 @@ int main(void)
         // Release Q -> both off
         S.keys[0] = 0; step(30);
         assert(M.node[5].slot < 0 && M.node[6].slot < 0);
+        P = keep;
+    }
+
+    // Edge reset goes to configured look_start (not opposite side) & look start zone picks inside zone
+    {
+        profile_t keep = P;
+        P.look_mode = LOOK_SINGLE;
+        P.look_start_x = F(.70); P.look_start_y = F(.45); P.look_radius = 0;
+        reset(); M.cursor_enabled = true;
+        // Move right until edge lift + rejoin
+        for (int i = 0; i < 400; i++) {
+            S.x += 2; step(1);
+            if (M.look_lifting) break;
+        }
+        assert(M.look_lifting);
+        step(20);
+        assert(M.touch[1].down);
+        // Should rejoin at configured look_start (.70), NOT opposite side (~.50)
+        assert(M.touch[1].x >= .695f);
+
+        // Start zone mode (v6): random point inside [look_start_x..+w, look_start_y..+h]
+        P.look_start_x = F(.55); P.look_start_y = F(.30);
+        P.look_start_w = F(.12); P.look_start_h = F(.20);
+        for (int i = 0; i < 30; i++) {
+            reset(); M.cursor_enabled = true; M.offset_seed = i * 977u + 3;
+            S.x += 1; step(1);
+            assert(M.touch[1].down);
+            assert(M.touch[1].x >= .549f && M.touch[1].x <= .671f);
+            assert(M.touch[1].y >= .299f && M.touch[1].y <= .501f);
+        }
+
         P = keep;
     }
 

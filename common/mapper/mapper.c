@@ -337,13 +337,31 @@ static void step_joystick(mapper_t *m, const profile_t *p, const kmlink_state_t 
     t->y = clampf(m->joy_cy + m->joy_dy + m->joy_py * r / p->screen_h, 0, 1);
 }
 
-// 換手後的起點：往移動方向的反側偏，讓下一段行程接近整個區域，而不是半個
-static void look_start(const mapper_t *m, float x0, float y0, float w, float h, float *x, float *y)
+// Pick initial or edge-reset camera touch coordinates from start zone or start point + spread radius
+static void look_pick_start(mapper_t *m, const profile_t *p, float x0, float y0, float w, float h, float *px, float *py)
 {
-    float ux = m->look_vx, uy = m->look_vy, len = sqrtf(ux * ux + uy * uy);
-    if (len > 0) { ux /= len; uy /= len; }
-    *x = x0 + w * (.5f - LOOK_BIAS * ux);
-    *y = y0 + h * (.5f - LOOK_BIAS * uy);
+    if (p->look_start_w > 0 && p->look_start_h > 0) {
+        float zx = frac(p->look_start_x) * p->screen_w;
+        float zy = frac(p->look_start_y) * p->screen_h;
+        float zw = frac(p->look_start_w) * p->screen_w;
+        float zh = frac(p->look_start_h) * p->screen_h;
+        float rx = (offset_sample(m) + 1.0f) * 0.5f;
+        float ry = (offset_sample(m) + 1.0f) * 0.5f;
+        *px = clampf(zx + rx * zw, 0, p->screen_w);
+        *py = clampf(zy + ry * zh, 0, p->screen_h);
+    } else {
+        float sx = (p->look_start_x || p->look_start_y) ? frac(p->look_start_x) * p->screen_w : x0 + w / 2;
+        float sy = (p->look_start_x || p->look_start_y) ? frac(p->look_start_y) * p->screen_h : y0 + h / 2;
+        bool in_zone = sx >= x0 && sx <= x0 + w && sy >= y0 && sy <= y0 + h;
+        look_spread(m, p, &sx, &sy);
+        if (in_zone) {
+            *px = clampf(sx, x0, x0 + w);
+            *py = clampf(sy, y0, y0 + h);
+        } else {
+            *px = clampf(sx, 0, p->screen_w);
+            *py = clampf(sy, 0, p->screen_h);
+        }
+    }
 }
 
 static void step_look(mapper_t *m, const profile_t *p, int32_t dx, int32_t dy, uint32_t now)
@@ -390,19 +408,7 @@ static void step_look(mapper_t *m, const profile_t *p, int32_t dx, int32_t dy, u
     }
     if (!t->down) {
         if (m->carry_x == 0 && m->carry_y == 0) { m->look_rejoin = false; return; }
-        m->look_px = (p->look_start_x || p->look_start_y) ? frac(p->look_start_x) * p->screen_w : x0 + w / 2;
-        m->look_py = (p->look_start_x || p->look_start_y) ? frac(p->look_start_y) * p->screen_h : y0 + h / 2;
-        if (m->look_rejoin) look_start(m, x0, y0, w, h, &m->look_px, &m->look_py);
-        // 起始點在區域內時，隨機偏移也不出區域；使用者把起點拖到區域外時，只保證不出螢幕
-        bool in_zone = m->look_px >= x0 && m->look_px <= x0 + w && m->look_py >= y0 && m->look_py <= y0 + h;
-        look_spread(m, p, &m->look_px, &m->look_py);
-        if (in_zone) {
-            m->look_px = clampf(m->look_px, x0, x0 + w);
-            m->look_py = clampf(m->look_py, y0, y0 + h);
-        } else {
-            m->look_px = clampf(m->look_px, 0, p->screen_w);
-            m->look_py = clampf(m->look_py, 0, p->screen_h);
-        }
+        look_pick_start(m, p, x0, y0, w, h, &m->look_px, &m->look_py);
         m->look_rejoin = false;
         m->catchup_steps = m->catchup_window;
         m->look_press_ms = now;
@@ -449,10 +455,7 @@ static void step_look(mapper_t *m, const profile_t *p, int32_t dx, int32_t dy, u
             if (nx != cx || ny != cy || (m->look_vx > 0 && cx > x0 + w - gx) || (m->look_vx < 0 && cx < x0 + gx) ||
                 (m->look_vy > 0 && cy > y0 + h - gy) || (m->look_vy < 0 && cy < y0 + gy)) {
                 float sx, sy;
-                look_start(m, x0, y0, w, h, &sx, &sy);
-                look_spread(m, p, &sx, &sy);
-                sx = clampf(sx, x0, x0 + w);
-                sy = clampf(sy, y0, y0 + h);
+                look_pick_start(m, p, x0, y0, w, h, &sx, &sy);
                 m->touch[m->look_slot == 1 ? 2 : 1] = (touch_t){true, clampf(sx / p->screen_w, 0, 1), clampf(sy / p->screen_h, 0, 1)};
                 m->relay = true;
                 m->relay_ms = now;
