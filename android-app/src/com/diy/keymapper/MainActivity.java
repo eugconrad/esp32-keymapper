@@ -1203,6 +1203,7 @@ public class MainActivity extends Activity implements UsbLink.Listener {
 
         g = ui.group(l, "Внешний вид");
         ui.toggle(g, R.drawable.ic_eye, GRAY, "Меньше прозрачности", null, store.opaque, v -> { GlassView.opaque = store.opaque = v; overlayChanged(); refresh(root); });
+        ui.slider(g, R.drawable.ic_eye, BLUE, "Прозрачность показа", "%.0f%%", store.previewAlpha * 100, 10, 75, false, v -> store.previewAlpha = v / 100, this::overlayChanged);
         ui.toggle(g, R.drawable.ic_tune, GRAY, "Упрощённый режим", "Отключить эффекты стекла при лагах или белом экране", Ui.safe, v -> {
             Ui.safe = v;
             getSharedPreferences("boot", 0).edit().putBoolean("safe", v).apply();

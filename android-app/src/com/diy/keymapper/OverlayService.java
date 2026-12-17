@@ -30,8 +30,9 @@ public class OverlayService extends Service implements UsbLink.Listener {
     private Store store;
     private BubbleView bubble;
     // 遊戲游標：鋪滿螢幕、不接收觸控的透明視窗，箭頭用平移移動並跟著螢幕刷新畫，不必每次重新排版視窗（那樣只有二三十幀）
-    private FrameLayout cursorLayer;
+    private FrameLayout cursorLayer, previewLayer;
     private GameCursor cursor;
+    private EditorView previewView;
     private int cursorX, cursorY, cursorFlags;
     private boolean cursorFrame;
     private final Runnable expireCursor = this::hideCursor;
@@ -126,6 +127,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
             refreshBubble();
             Point now = new Point();
             display.getRealSize(now);
+            refreshPreview();
             if (editor != null && !now.equals(editSize)) { closeEditor(); openEditor(); }   // 編輯中轉屏：重新排版
         }
     };
@@ -164,13 +166,14 @@ public class OverlayService extends Service implements UsbLink.Listener {
     @Override public int onStartCommand(Intent i, int f, int id) {
         String a = i == null ? null : i.getAction();
         if (STOP.equals(a)) stopSelf();
-        else if (APPEARANCE.equals(a)) { hideCursor(); refreshBubble(); }
+        else if (APPEARANCE.equals(a)) { hideCursor(); refreshBubble(); refreshPreview(); }
         else if (EDIT.equals(a)) { if (editor != null) closeEditor(true); else openEditor(); }
         return START_NOT_STICKY;
     }
 
     @Override public void onDestroy() {
         hideCursor();
+        hidePreview();
         usb.send(UsbLink.CURSOR_ENABLE, (byte) 0);
         closeEditor();
         for (View v : dying) wm.removeView(v);           // 還在等移除的編輯畫面
@@ -238,7 +241,37 @@ public class OverlayService extends Service implements UsbLink.Listener {
             }
         });
         styleBubble(p);
+        refreshPreview();
         wm.addView(bubble, p);
+    }
+
+    private void hidePreview() {
+        if (previewLayer == null) return;
+        wm.removeView(previewLayer);
+        previewLayer = null;
+        previewView = null;
+    }
+
+    private void refreshPreview() {
+        if (!store.previewOn || (editor != null && closing == null)) { hidePreview(); return; }
+        Point s = new Point();
+        display.getRealSize(s);
+        float alpha = Math.max(.1f, Math.min(.75f, store.previewAlpha));
+        if (previewLayer == null || previewView.getWidth() != s.x || previewView.getHeight() != s.y) {
+            hidePreview();
+            previewLayer = new FrameLayout(this);
+            previewView = new EditorView(this, store.current(), s.x, s.y);
+            previewLayer.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
+            WindowManager.LayoutParams lp = params(-1, -1);
+            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            lp.alpha = alpha;
+            wm.addView(previewLayer, lp);
+        } else {
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) previewLayer.getLayoutParams();
+            lp.alpha = alpha;
+            wm.updateViewLayout(previewLayer, lp);
+            previewView.invalidate();
+        }
     }
 
     private Point bubbleSpace(int size) {
@@ -268,6 +301,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         if (closing != null) finishClose(false);        // 收起途中又點了懸浮球
         if (editor != null) return;
         hideCursor();
+        hidePreview();
         Profile p = store.current();
         display.getRealSize(editSize);
         boolean narrow = editSize.x < 620 * dp;
@@ -314,6 +348,16 @@ public class OverlayService extends Service implements UsbLink.Listener {
             });
         });
         flip.setContentDescription("Переместить панель на другую сторону");
+        LinearLayout previewBtn = ui.iconButton(R.drawable.ic_eye, "Показ", store.previewOn ? 0xFF42A5F5 : ui.text, null);
+        previewBtn.setOnClickListener(v -> {
+            store.previewOn = !store.previewOn;
+            store.saveOverlay();
+            int col = store.previewOn ? 0xFF42A5F5 : ui.text;
+            ((ImageView) previewBtn.getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(col));
+            ((TextView) previewBtn.getChildAt(1)).setTextColor(col);
+            toast(store.previewOn ? "Предпросмотр поверх игры включён" : "Предпросмотр выключен");
+        });
+        main.addView(previewBtn);
         main.addView(undo);
         main.addView(flip);
         main.addView(ui.iconButton(R.drawable.ic_close, "Закрыть", ui.text, () -> closeEditor(true)));
@@ -434,6 +478,7 @@ public class OverlayService extends Service implements UsbLink.Listener {
         ui.wall = null;
         if (editor == closing) editor = null;
         closing = null;
+        refreshPreview();
         if (later) {
             gone.setVisibility(View.INVISIBLE);
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) gone.getLayoutParams();

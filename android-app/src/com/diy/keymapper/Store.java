@@ -18,6 +18,8 @@ final class Store {
     int bubbleSize, cursorSize;                          // dp
     int cursorFps;                                       // 遊戲游標的畫面更新率：60 / 90 / 120
     boolean opaque;                                      // 降低透明度：玻璃改成不透明
+    boolean previewOn;                                   // Режим предпросмотра раскладки поверх игры
+    float previewAlpha;                                  // Прозрачность предпросмотра (0.10..0.75)
     float bubbleAlpha, bubbleX, bubbleY;                 // 位置是可用範圍的比例，轉屏後仍在畫面內
     int toggleCode;                                      // 顯示／隱藏遊戲游標的按鍵，所有遊戲共用（有些鍵盤沒有 `）
     boolean cursorHold;                                  // 呼出游標的方式：false = 按一下切換，true = 按住顯示，所有遊戲共用
@@ -39,6 +41,8 @@ final class Store {
         }
         if (profiles.isEmpty()) profiles.add(Profile.defaults("Моя игра"));
         GlassView.opaque = opaque = prefs.getBoolean("opaque", false);
+        previewOn = prefs.getBoolean("previewOn", false);
+        previewAlpha = Math.max(.1f, Math.min(.75f, prefs.getFloat("previewAlpha", .35f)));
         bubbleSize = prefs.getInt("bubbleSize", 36);
         cursorSize = Math.max(16, Math.min(80, prefs.getInt("cursorSize", 28)));   // 2.1 以前只有 22/28/38 三檔
         cursorFps = prefs.getInt("cursorFps", 120);
@@ -54,8 +58,9 @@ final class Store {
     Profile current() { return profiles.get(selected); }
 
     void saveOverlay() {
-        prefs.edit().putInt("bubbleSize", bubbleSize).putInt("cursorSize", cursorSize).putInt("cursorFps", cursorFps).putBoolean("opaque", opaque).putFloat("bubbleAlpha", bubbleAlpha)
-                .putFloat("bubbleX", bubbleX).putFloat("bubbleY", bubbleY).apply();
+        prefs.edit().putInt("bubbleSize", bubbleSize).putInt("cursorSize", cursorSize).putInt("cursorFps", cursorFps)
+                .putBoolean("opaque", opaque).putBoolean("previewOn", previewOn).putFloat("previewAlpha", previewAlpha)
+                .putFloat("bubbleAlpha", bubbleAlpha).putFloat("bubbleX", bubbleX).putFloat("bubbleY", bubbleY).apply();
     }
 
     void setToggle(int code) {

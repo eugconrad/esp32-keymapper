@@ -19,16 +19,26 @@ final class EditorView extends View {
     private final OnSelect onSelect;
     private final Runnable onMoved;
     private final int screenW, screenH;
+    final boolean preview;
     Object selected;
     private Object drag;
     private boolean handle, moved, sprint, range, sprintSize, lookStart;
     private float downX, downY, lastX, lastY;
 
     EditorView(Context c, Profile p, int screenW, int screenH, OnSelect s, Runnable moved) {
+        this(c, p, screenW, screenH, s, moved, false);
+    }
+
+    EditorView(Context c, Profile p, int screenW, int screenH) {
+        this(c, p, screenW, screenH, null, null, true);
+    }
+
+    private EditorView(Context c, Profile p, int screenW, int screenH, OnSelect s, Runnable moved, boolean preview) {
         super(c);
         this.screenW = screenW;
         this.screenH = screenH;
         this.p = p;
+        this.preview = preview;
         onSelect = s;
         onMoved = moved;
         dp = getResources().getDisplayMetrics().density;
@@ -42,7 +52,7 @@ final class EditorView extends View {
 
     @Override protected void onDraw(Canvas c) {
         getLocationOnScreen(loc);
-        c.drawColor(Math.round(0x66 * Math.max(0, Math.min(1, dim))) << 24);
+        if (!preview) c.drawColor(Math.round(0x66 * Math.max(0, Math.min(1, dim))) << 24);
         paint.setTextAlign(Paint.Align.CENTER);
         if (p.lookOn) {
             float l = px(p.lookX), t = py(p.lookY), r = px(p.lookX + p.lookW), b = py(p.lookY + p.lookH);
@@ -106,14 +116,15 @@ final class EditorView extends View {
                 paint.setPathEffect(null);
             }
             lens(c, x, y, r, color);
-            if (n == selected) { stroke(Color.WHITE); c.drawCircle(x, y, r + 4 * dp, paint); }
+            if (n == selected && !preview) { stroke(Color.WHITE); c.drawCircle(x, y, r + 4 * dp, paint); }
             text(c, n.code == 0 ? "?" : Keys.name(n.code), x, y);
-            if (p.uses(n.code).size() > 1) {                // 同一個鍵還用在別處
+            if (!preview && p.uses(n.code).size() > 1) {                // 同一個鍵還用在別處
                 float k = r * .76f;
                 fill(0xFFFFB867); c.drawCircle(x + k, y - k, 8 * dp, paint);
                 fill(0xFF14181D); paint.setTextSize(12 * dp); c.drawText("!", x + k, y - k + 4.2f * dp, paint);
             }
         }
+        if (preview) return;
         // 游標出現的位置：十字準星，可拖動
         float cx = px(p.cursorX), cy = py(p.cursorY), k = 14 * dp;
         stroke(selected == CURSOR ? Color.WHITE : 0xCCFFFFFF);
@@ -187,6 +198,7 @@ final class EditorView extends View {
     private void fill(int color) { paint.setStyle(Paint.Style.FILL); paint.setColor(color); }
     private void stroke(int color) { paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * dp); paint.setColor(color); }
     private void grip(Canvas c, float x, float y) {
+        if (preview) return;
         fill(Color.WHITE); c.drawCircle(x, y, 9 * dp, paint);
         fill(0xFF0071E3); c.drawCircle(x, y, 6 * dp, paint);
     }
@@ -242,6 +254,7 @@ final class EditorView extends View {
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (preview) return false;
         float x = e.getX(), y = e.getY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
