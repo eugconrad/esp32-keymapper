@@ -344,8 +344,16 @@ static void set_edit(uint8_t src)
     bool on = src != 0;
     if (on == edit_mode) return;
     edit_mode = on;
+    bool keep_cursor = !on && mapper.cursor_on && mapper.cursor_enabled;
+    float cx = mapper.cursor_x, cy = mapper.cursor_y;
     mapper_release(&mapper);
     mapper.game_mode = !on && raw_len;
+    if (keep_cursor && mapper.game_mode) {
+        mapper.cursor_on = true;
+        mapper.cursor_fresh = false;
+        mapper.cursor_x = cx;
+        mapper.cursor_y = cy;
+    }
     ESP_LOGI(TAG, "編輯模式 %s", on ? "開" : "關");
 }
 
