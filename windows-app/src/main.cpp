@@ -627,13 +627,17 @@ static float paint_scene(bool draw)
                             : st.app ? L" · плавающая кнопка включена" : L" · плавающая кнопка выключена — курсора в игре нет");
         dot = g.pal.good;
     }
-    float card_t = y, card_b = y + 158 * dp;
+    float card_t = y;
+    float detail_top = card_t + 47 * dp;
+    float detail_h = g.para(detail, l + 20 * dp, detail_top, r - l - 40 * dp, 13, 0, false);
+    float chain_t = detail_top + detail_h + 12 * dp;
+    float card_b = chain_t + 80 * dp;
     if (draw) {
         g.fill_round(l, card_t, r, card_b, 26 * dp, g.pal.card);
         g.fill_circle(l + 24 * dp, card_t + 30 * dp, 5 * dp, dot);
         g.text(title, l + 38 * dp, card_t + 30 * dp, 20, g.pal.text, 700);
-        g.text(detail, l + 20 * dp, card_t + 56 * dp, 13, g.pal.sub);
-        chain(l + 20 * dp, r - 20 * dp, card_t + 78 * dp, seg);
+        g.para(detail, l + 20 * dp, detail_top, r - l - 40 * dp, 13, g.pal.sub, true);
+        chain(l + 20 * dp, r - 20 * dp, chain_t, seg);
     }
     y = card_b;
 
@@ -757,9 +761,15 @@ static void paint_bar()
     float a = lerpf(sat(scrolls[0].x / (12 * dp)), sat(scrolls[1].x / (12 * dp)), sat(page_pos.x));
     if (a > .01f) g.line(0, bh - .5f, (float)W, bh - .5f, fmaxf(1, dp / 3), alpha(g.pal.line, a));
     uint32_t ink = win_active ? g.pal.text : g.pal.sub;
-    g.text(L"CHY Keymapper", 18 * dp, cy, 14, ink, 600);
+    std::wstring title = L"CHY Keymapper";
+    float title_w = g.text_width(title, 14, 600);
+    g.text(title, 18 * dp, cy, 14, ink, 600);
     float tw = page_tabs->width(g), th = page_tabs->height(g, tw);
-    page_tabs->r = D2D1::RectF(roundf((W - tw) / 2), cy - th / 2, roundf((W - tw) / 2) + tw, cy + th / 2);
+    // Вкладки по центру, но при длинном заголовке сдвигаются вправо, не задевая его и кнопки окна.
+    float centered = roundf((W - tw) / 2), min_x = 18 * dp + title_w + 12 * dp;
+    float max_x = W - 76 * dp - tw - 8 * dp;
+    float tab_x = fminf(fmaxf(centered, min_x), fmaxf(min_x, max_x));
+    page_tabs->r = D2D1::RectF(tab_x, cy - th / 2, tab_x + tw, cy + th / 2);
     page_tabs->paint(g);
     float rad = 14 * dp;
     for (int i = 0; i < 2; i++) {                // 0 縮小、1 關閉：平常只有記號，指上去才浮出圓底

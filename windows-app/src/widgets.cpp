@@ -170,6 +170,7 @@ Widget *make_slider(int steps, int value, std::function<void(int)> live, std::fu
 struct Tabs : Widget {
     static constexpr float UNITS = 80, OPTICS = UNITS * 1.35f / 120, TRAVEL_W = .12f, TRAVEL_H = .35f;
     std::vector<std::wstring> names;
+    std::vector<float> ws;
     int selected = 0;
     bool pressed = false, dragging = false, placed = false, has_drag = false;
     float drag_x = 0, down_x = 0, m = 0, pad = 0, dp = 1;
@@ -177,10 +178,26 @@ struct Tabs : Widget {
     std::function<void(int)> pick;
 
     void dims(Gfx &g) { dp = g.dp; m = 8 * g.dp; pad = 3 * g.dp; }
-    float width(Gfx &g) override { dims(g); return 54 * g.dp * names.size() + 2 * m; }
+    void measure(Gfx &g) {
+        dims(g);
+        ws.resize(names.size());
+        for (size_t i = 0; i < names.size(); i++)
+            ws[i] = fmaxf(44 * g.dp, g.text_width(names[i], 14, 700) + 16 * g.dp);
+    }
+    float width(Gfx &g) override {
+        measure(g);
+        float w = 0;
+        for (float x : ws) w += x;
+        return w + 2 * (m + pad);
+    }
     float height(Gfx &g, float) override { dims(g); return 34 * g.dp + 2 * m; }
-    float item_w() { return (r.right - r.left - 2 * (m + pad)) / names.size(); }
-    float center(int i) { return r.left + m + pad + item_w() * (i + .5f); }
+    float item_x(int i) {
+        float x = r.left + m + pad;
+        for (int k = 0; k < i && k < (int)ws.size(); k++) x += ws[k];
+        return x;
+    }
+    float item_w(int i = 0) { return i >= 0 && i < (int)ws.size() ? ws[i] : 0; }
+    float center(int i) { return item_x(i) + item_w(i) / 2; }
     int nearest(float x) {
         int best = 0;
         for (int i = 1; i < (int)names.size(); i++) if (fabsf(center(i) - x) < fabsf(center(best) - x)) best = i;
@@ -188,7 +205,8 @@ struct Tabs : Widget {
     }
 
     bool advance(float dt) override {
-        float gx = center(selected), gw = item_w();
+        if (ws.size() != names.size()) return false;
+        float gx = center(selected), gw = item_w(selected);
         if (has_drag) gx = clampf(drag_x, center(0), center((int)names.size() - 1));
         if (!placed) { mx_.x = gx; mw.x = gw; placed = true; }
         float w = has_drag ? 40 : 14, z = has_drag ? .999f : .75f;
