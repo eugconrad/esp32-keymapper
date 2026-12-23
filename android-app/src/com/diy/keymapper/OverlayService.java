@@ -29,8 +29,8 @@ public class OverlayService extends Service implements UsbLink.Listener {
     private UsbLink usb;
     private Store store;
     private BubbleView bubble;
-    // 遊戲游標：鋪滿螢幕、不接收觸控的透明視窗，箭頭用平移移動並跟著螢幕刷新畫，不必每次重新排版視窗（那樣只有二三十幀）
-    private FrameLayout cursorLayer, previewLayer;
+    // 遊戲游標與預覽層共用單一不接收觸控的透明視窗，避免兩個疊加視窗透明度相加超過 Android 12+ 的 0.80 上限而擋住點擊
+    private FrameLayout hudLayer;
     private GameCursor cursor;
     private EditorView previewView;
     private int cursorX, cursorY, cursorFlags;
@@ -38,29 +38,56 @@ public class OverlayService extends Service implements UsbLink.Listener {
     private final Runnable expireCursor = this::hideCursor;
     private final android.view.Choreographer.FrameCallback drawCursor = t -> { cursorFrame = false; placeCursor(); };
 
+    private void updateHudWindow() {
+        if (previewView == null && cursor == null) {
+            if (hudLayer != null) { wm.removeView(hudLayer); hudLayer = null; }
+            return;
+        }
+        float pAlpha = Math.max(.1f, Math.min(.75f, store.previewAlpha));
+        float winAlpha = cursor != null ? .75f : pAlpha;
+        if (previewView != null) previewView.setAlpha(cursor != null ? pAlpha / .75f : 1f);
+        float fps = cursor != null ? store.cursorFps : 0f;
+        if (hudLayer == null) {
+            hudLayer = new FrameLayout(this);
+            if (previewView != null) hudLayer.addView(previewView, 0, new FrameLayout.LayoutParams(-1, -1));
+            if (cursor != null) {
+                int size = Math.round(store.cursorSize * dp);
+                hudLayer.addView(cursor, new FrameLayout.LayoutParams(size, size));
+            }
+            WindowManager.LayoutParams lp = params(-1, -1);
+            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            lp.alpha = winAlpha;
+            if (fps > 0) lp.preferredRefreshRate = fps;
+            wm.addView(hudLayer, lp);
+        } else {
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) hudLayer.getLayoutParams();
+            if (lp.alpha != winAlpha || lp.preferredRefreshRate != fps) {
+                lp.alpha = winAlpha;
+                lp.preferredRefreshRate = fps;
+                wm.updateViewLayout(hudLayer, lp);
+            }
+        }
+    }
+
     private void hideCursor() {
         h.removeCallbacks(expireCursor);
-        if (cursorLayer == null) return;
-        wm.removeView(cursorLayer);
-        cursorLayer = null;
+        if (cursor == null) return;
+        if (hudLayer != null) hudLayer.removeView(cursor);
         cursor = null;
+        updateHudWindow();
         if (editor == null) bubble.setVisibility(View.VISIBLE);
     }
 
     @Override public void onCursor(int flags, int x, int y) {
         if ((flags & 1) == 0 || closing != null) { hideCursor(); return; }
         cursorX = x; cursorY = y; cursorFlags = flags;
-        if (cursorLayer == null) {
-            cursorLayer = new FrameLayout(this);
+        if (cursor == null) {
             cursor = new GameCursor(this);
             int size = Math.round(store.cursorSize * dp);
-            cursorLayer.addView(cursor, new FrameLayout.LayoutParams(size, size));
-            WindowManager.LayoutParams lp = params(-1, -1);
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            lp.alpha = .75f;                              // 不超過 0.8，Android 12 以上觸控才能穿過去到遊戲
-            lp.preferredRefreshRate = store.cursorFps;
+            cursor.setLayoutParams(new FrameLayout.LayoutParams(size, size));
+            if (hudLayer != null) hudLayer.addView(cursor);
             placeCursor();
-            wm.addView(cursorLayer, lp);
+            updateHudWindow();
         }
         if (!cursorFrame) { cursorFrame = true; android.view.Choreographer.getInstance().postFrameCallback(drawCursor); }
         h.removeCallbacks(expireCursor);
@@ -246,30 +273,23 @@ public class OverlayService extends Service implements UsbLink.Listener {
     }
 
     private void hidePreview() {
-        if (previewLayer == null) return;
-        wm.removeView(previewLayer);
-        previewLayer = null;
+        if (previewView == null) return;
+        if (hudLayer != null) hudLayer.removeView(previewView);
         previewView = null;
+        updateHudWindow();
     }
 
     private void refreshPreview() {
         if (!store.previewOn || (editor != null && closing == null)) { hidePreview(); return; }
         Point s = new Point();
         display.getRealSize(s);
-        float alpha = Math.max(.1f, Math.min(.75f, store.previewAlpha));
-        if (previewLayer == null || previewView.getWidth() != s.x || previewView.getHeight() != s.y) {
-            hidePreview();
-            previewLayer = new FrameLayout(this);
+        if (previewView == null || previewView.getWidth() != s.x || previewView.getHeight() != s.y) {
+            if (previewView != null && hudLayer != null) hudLayer.removeView(previewView);
             previewView = new EditorView(this, store.current(), s.x, s.y);
-            previewLayer.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
-            WindowManager.LayoutParams lp = params(-1, -1);
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            lp.alpha = alpha;
-            wm.addView(previewLayer, lp);
+            if (hudLayer != null) hudLayer.addView(previewView, 0, new FrameLayout.LayoutParams(-1, -1));
+            updateHudWindow();
         } else {
-            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) previewLayer.getLayoutParams();
-            lp.alpha = alpha;
-            wm.updateViewLayout(previewLayer, lp);
+            updateHudWindow();
             previewView.invalidate();
         }
     }
