@@ -47,12 +47,12 @@ static LONG WINAPI crashed(EXCEPTION_POINTERS *e)
 {
     HMODULE base = GetModuleHandleW(nullptr);
     void *at = e->ExceptionRecord->ExceptionAddress;
-    trace("當機：例外 0x%08lX，位置 %p（程式內偏移 0x%llX）", e->ExceptionRecord->ExceptionCode, at,
+    trace("Сбой: исключение 0x%08lX, адрес %p (смещение в программе 0x%llX)", e->ExceptionRecord->ExceptionCode, at,
           (unsigned long long)((char *)at - (char *)base));
     wchar_t msg[512];
-    _snwprintf(msg, 511, L"程式發生錯誤（0x%08lX），即將關閉。\n\n請把這個檔案傳給開發者：\n%ls", e->ExceptionRecord->ExceptionCode, log_path);
+    _snwprintf(msg, 511, L"В программе произошла ошибка (0x%08lX), приложение будет закрыто.\n\nПередайте этот файл разработчику:\n%ls", e->ExceptionRecord->ExceptionCode, log_path);
     msg[511] = 0;
-    MessageBoxW(nullptr, msg, L"CHY 鍵鼠映射", MB_ICONERROR);
+    MessageBoxW(nullptr, msg, L"CHY Keymapper", MB_ICONERROR);
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
@@ -229,11 +229,11 @@ static bool init_gpu()
             dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &vs);
             dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &ps);
         } else if (err) {
-            trace("玻璃著色器編譯失敗：%.*s", (int)err->GetBufferSize(), (const char *)err->GetBufferPointer());
+            trace("Не удалось скомпилировать шейдер стекла: %.*s", (int)err->GetBufferSize(), (const char *)err->GetBufferPointer());
         }
         for (ID3DBlob *b : {vb, pb, err}) if (b) b->Release();
     } else {
-        trace("找不到 d3dcompiler_47.dll，玻璃改用簡化畫法");
+        trace("d3dcompiler_47.dll не найден — стекло рисуется упрощённо");
     }
     D3D11_BUFFER_DESC bd = {sizeof(LensCB), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
     dev->CreateBuffer(&bd, nullptr, &cb);
@@ -409,7 +409,7 @@ static float step_scale(int k) { return .25f * powf(16, k / 100.f); }
 static void refresh_ports()
 {
     std::vector<PortInfo> all = list_ports();
-    port_names = {L"自動"};
+    port_names = {L"Авто"};
     for (auto &p : all) if (p.likely && port_names.size() < 4) port_names.push_back(p.name);
     for (auto &p : all) if (!p.likely && port_names.size() < 4) port_names.push_back(p.name);
     int sel = 0;
@@ -419,7 +419,7 @@ static void refresh_ports()
         else sel = (int)(it - port_names.begin());
     }
     fports = all;
-    fport_names = {L"自動"};
+    fport_names = {L"Авто"};
     for (auto &p : all) if (p.rom && fport_names.size() < 4) fport_names.push_back(p.name);
     for (auto &p : all) if (p.likely && !p.rom && fport_names.size() < 4) fport_names.push_back(p.name);
     for (auto &p : all) if (!p.likely && fport_names.size() < 4) fport_names.push_back(p.name);
@@ -446,7 +446,7 @@ static std::wstring vk_name(unsigned vk)
     if ((sc & 0xFF00) == 0xE000) lp |= 1 << 24;          // 方向鍵、Insert、Delete 等擴充鍵
     wchar_t buf[64] = {};
     if (sc && GetKeyNameTextW(lp, buf, 63) > 0) return buf;
-    return fmt(L"鍵 %u", vk);
+    return fmt(L"Клавиша %u", vk);
 }
 
 static std::vector<std::wstring> stop_key_caps()
@@ -476,7 +476,7 @@ static void register_hotkey()
     UnregisterHotKey(hwnd, 1);
     hotkey_ok = RegisterHotKey(hwnd, 1, cfg_stop_mods | MOD_NOREPEAT, cfg_stop_vk);
     io::set_stop_key(cfg_stop_mods, cfg_stop_vk);
-    if (!hotkey_ok) trace("註冊熱鍵失敗（mods=%u vk=%u），可能被別的程式占用", cfg_stop_mods, cfg_stop_vk);
+    if (!hotkey_ok) trace("Не удалось зарегистрировать горячую клавишу (mods=%u vk=%u): возможно, она занята другой программой", cfg_stop_mods, cfg_stop_vk);
 }
 
 static void record_key(bool on)
@@ -529,7 +529,7 @@ static void end_capture()
 
 static void build_widgets()
 {
-    slide = make_slide(L"滑動開始接管", L"正在接管", L"接管中", false);
+    slide = make_slide(L"Сдвиньте для перехвата", L"Запуск перехвата", L"Перехват активен", false);
     slide->confirm = [](Slide *s) {
         begin_capture();
         if (io::capturing()) s->success(); else s->unlock();
@@ -573,7 +573,7 @@ static float keycap(const std::wstring &s, float right, float cy)
 // 訊號鏈：鍵鼠 → 電腦 → 板子 → 手機。每一段 0 = 不知道（虛線）、1 = 通（綠）、2 = 斷（橘色叉）
 static void chain(float l, float r, float top, const int seg[3])
 {
-    static const wchar_t *NAMES[4] = {L"鍵鼠", L"電腦", L"板子", L"手機"};
+    static const wchar_t *NAMES[4] = {L"Ввод", L"ПК", L"Плата", L"Телефон"};
     static const Icon ICS[4] = {IC_KEYBOARD, IC_PC, IC_CHIP, IC_PHONE};
     float b = 46 * dp, step = (r - l - b) / 3, mid = top + b / 2;
     for (int i = 0; i < 4; i++) {
@@ -612,19 +612,19 @@ static float paint_scene(bool draw)
     std::wstring title, detail;
     uint32_t dot;
     int seg[3] = {capturing ? 1 : 0, st.board || st.open ? 1 : 2, st.board ? (st.phone ? 1 : 2) : 0};
-    if (fs.state == flash::RUNNING) { title = L"正在燒錄"; detail = L"燒錄頁正在用串口，燒完會自動連回"; dot = BLUE; }
-    else if (!st.open) { title = L"找不到板子"; detail = L"用 USB 線把板子的 COM 口接到電腦"; dot = g.pal.warn; }
-    else if (!st.board) { title = L"板子沒有回應"; detail = st.port + L" 開著，但沒收到板子的狀態。板子可能是舊版韌體"; dot = g.pal.warn; }
-    else if (!st.phone) { title = L"手機沒接上"; detail = L"板子已連線（" + st.port + L"），把板子的 USB 口接到手機"; dot = g.pal.warn; }
+    if (fs.state == flash::RUNNING) { title = L"Идёт прошивка"; detail = L"Порт занят прошивкой — связь восстановится после неё"; dot = BLUE; }
+    else if (!st.open) { title = L"Плата не найдена"; detail = L"Подключите COM-порт платы к компьютеру через USB-кабель"; dot = g.pal.warn; }
+    else if (!st.board) { title = L"Плата не отвечает"; detail = st.port + L": порт открыт, но плата не отвечает. Возможно, прошивка старая"; dot = g.pal.warn; }
+    else if (!st.phone) { title = L"Телефон не подключён"; detail = L"Плата подключена (" + st.port + L"), подключите её USB-порт к телефону"; dot = g.pal.warn; }
     else if (capturing) {
-        title = L"接管中";
-        detail = fmt(L"滑鼠 %d Hz · 每秒送出 %d 幀", mouse_hz, frames);
-        if (st.src == 0) detail = L"板子正在用 S3-A 的鍵鼠，電腦送的會被忽略";
+        title = L"Перехват активен";
+        detail = fmt(L"Мышь %d Hz · %d кадров/с", mouse_hz, frames);
+        if (st.src == 0) detail = L"Плата использует ввод S3-A — сигналы компьютера игнорируются";
         dot = g.pal.good;
     } else {
-        title = L"準備就緒";
-        detail = st.port + (st.ios == 1 ? std::wstring(L" · iPhone 模式（游標用 AssistiveTouch 指標）")
-                            : st.app ? L" · 手機上的懸浮球已開" : L" · 手機上的懸浮球沒開，遊戲游標不會顯示");
+        title = L"Готово";
+        detail = st.port + (st.ios == 1 ? std::wstring(L" · режим iPhone (курсор через AssistiveTouch)")
+                            : st.app ? L" · плавающая кнопка включена" : L" · плавающая кнопка выключена — курсора в игре нет");
         dot = g.pal.good;
     }
     float card_t = y, card_b = y + 158 * dp;
@@ -639,18 +639,18 @@ static float paint_scene(bool draw)
 
     // ---------------- 滑動確認
     slide->enabled = st.open && fs.state != flash::RUNNING;
-    if (!st.open && !slide->done()) slide->set_labels(L"先接上板子", L"正在接管", L"接管中");
-    else slide->set_labels(L"滑動開始接管", L"正在接管", L"接管中");
+    if (!st.open && !slide->done()) slide->set_labels(L"Сначала подключите плату", L"Запуск перехвата", L"Перехват активен");
+    else slide->set_labels(L"Сдвиньте для перехвата", L"Запуск перехвата", L"Перехват активен");
     y += 14 * dp;
     y += place(slide, l - 16 * dp, y - 14 * dp, r - l + 32 * dp) - 28 * dp;
     if (draw) slide->paint(g);
-    std::wstring hint = capturing ? L"鍵盤滑鼠現在只送到手機。按 " + stop_key_text() + L" 結束接管，滑鼠游標就會回來。"
-                                  : L"滑到最右邊開始接管，也可以按 " + stop_key_text() + L"。接管時游標會藏起來，鍵盤滑鼠只送到手機。";
+    std::wstring hint = capturing ? L"Клавиатура и мышь сейчас передаются только на телефон. Нажмите " + stop_key_text() + L", чтобы завершить перехват, — курсор мыши вернётся."
+                                  : L"Сдвиньте ползунок до конца, чтобы начать перехват, или нажмите " + stop_key_text() + L". Во время перехвата курсор скрывается, а клавиатура и мышь передаются только на телефон.";
     y += 10 * dp;
     y += g.para(hint, l + 20 * dp, y, r - l - 40 * dp, 13, g.pal.sub, draw) + 4 * dp;
 
     // ---------------- 連線
-    if (draw) g.text(L"連線", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
+    if (draw) g.text(L"Подключение", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
     y += 44 * dp;
     float t = y, rowh = 52 * dp;
     float tw = port_tabs->width(g), th = port_tabs->height(g, tw), m = 8 * dp;
@@ -665,35 +665,35 @@ static float paint_scene(bool draw)
     float mw = mode_tabs->width(g), mh = mode_tabs->height(g, mw);
     mode_tabs->r = mode_known || mode_pending >= 0 ? D2D1::RectF(r - 16 * dp + m - mw, row3 - mh / 2, r - 16 * dp + m, row3 + mh / 2)
                                                    : D2D1::RectF(-100, -100, -100, -100);
-    std::wstring mode_sub = mode_pending >= 0 ? L"切換中，板子正在重新開機…"
-                          : mode_failed ? L"板子沒有切換，請再試一次"
-                          : st.ios == 1 ? L"iPhone 要先打開「縮放」" : L"";
+    std::wstring mode_sub = mode_pending >= 0 ? L"Плата перезагружается…"
+                          : mode_failed ? L"Переключение не удалось"
+                          : st.ios == 1 ? L"iPhone: включите «Увеличение»" : L"";
     if (draw) {
         row_icon(l, row1, IC_CHIP, BLUE);
-        g.text(L"板子", l + 58 * dp, row1, 16, g.pal.text);
+        g.text(L"Плата", l + 58 * dp, row1, 16, g.pal.text);
         port_tabs->paint(g);
         separator(l, r, t + rowh);
         row_icon(l, row2, IC_WAVE, GREEN);
-        g.text(L"回報率", l + 58 * dp, row2, 16, g.pal.text);
-        g.text(capturing ? fmt(L"滑鼠 %d Hz · %d 幀/秒", mouse_hz, frames) : std::wstring(L"接管時顯示"), r - 16 * dp, row2, 15, g.pal.sub, 400, RIGHT);
+        g.text(L"Частота опроса", l + 58 * dp, row2, 16, g.pal.text);
+        g.text(capturing ? fmt(L"Мышь %d Hz · %d кадров/с", mouse_hz, frames) : std::wstring(L"Во время перехвата"), r - 16 * dp, row2, 15, g.pal.sub, 400, RIGHT);
         separator(l, r, t + rowh * 2);
         row_icon(l, row3, IC_PHONE, ORANGE);
-        if (mode_sub.empty()) g.text(L"手機系統", l + 58 * dp, row3, 16, g.pal.text);
+        if (mode_sub.empty()) g.text(L"Система телефона", l + 58 * dp, row3, 16, g.pal.text);
         else {
-            g.text(L"手機系統", l + 58 * dp, row3 - 9 * dp, 16, g.pal.text);
+            g.text(L"Система телефона", l + 58 * dp, row3 - 9 * dp, 16, g.pal.text);
             g.text(mode_sub, l + 58 * dp, row3 + 11 * dp, 13, mode_failed && mode_pending < 0 ? g.pal.warn : g.pal.sub);
         }
         if (mode_known || mode_pending >= 0) mode_tabs->paint(g);
-        else g.text(st.board ? L"板子韌體太舊" : L"接上板子後可切換", r - 16 * dp, row3, 15, g.pal.sub, 400, RIGHT);
+        else g.text(st.board ? L"Прошивка платы старая" : L"После подключения платы", r - 16 * dp, row3, 15, g.pal.sub, 400, RIGHT);
     }
     y = t + rowh * 3 + 8 * dp;
-    std::wstring foot = st.open ? L"目前用 " + st.port + L"。自動會試每個 CH34x 和 ESP32 的串口，找到會回報狀態的板子。"
-                                : L"自動會試每個 CH34x 和 ESP32 的串口，找到會回報狀態的板子。找不到時可以直接選串口。";
-    foot += L"\n手機系統要和接的手機一致，換了之後板子會重新開機（約 2 秒），鍵位會保留。iPhone／iPad 要先在「設定 → 輔助使用 → 縮放」打開縮放，墊底位置在板子的網頁上調。";
+    std::wstring foot = st.open ? L"Сейчас используется " + st.port + L". Режим «Авто» проверяет все COM-порты CH34x и ESP32 и находит плату, которая сообщает состояние."
+                                : L"Режим «Авто» проверяет все COM-порты CH34x и ESP32 и находит плату, которая сообщает состояние. Если плата не найдена, порт можно выбрать вручную.";
+    foot += L"\nСистема телефона должна соответствовать подключённому телефону. После смены плата перезагрузится примерно через 2 секунды, раскладки сохранятся. Для iPhone/iPad сначала включите «Увеличение» в «Настройки → Универсальный доступ», а положение подложного касания настройте на веб-странице платы.";
     y += g.para(foot, l + 20 * dp, y, r - l - 40 * dp, 13, g.pal.sub, draw);
 
     // ---------------- 接管
-    if (draw) g.text(L"接管", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
+    if (draw) g.text(L"Перехват", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
     y += 44 * dp;
     t = y;
     float slider_h = scale_slider->height(g, r - l), r1 = t + 26 * dp;
@@ -705,22 +705,22 @@ static float paint_scene(bool draw)
     if (draw) {
         g.fill_round(l, t, r, bottom, 26 * dp, g.pal.card);
         row_icon(l, r1, IC_CURSOR, ORANGE);
-        g.text(L"滑鼠倍率", l + 58 * dp, r1, 16, g.pal.text);
+        g.text(L"Множитель мыши", l + 58 * dp, r1, 16, g.pal.text);
         g.text(fmt(L"%.2f×", cfg_scale), r - 16 * dp, r1, 15, g.pal.sub, 400, RIGHT);
         scale_slider->paint(g);
         separator(l, r, row_a);
         row_icon(l, sw_c, IC_SHIELD, INDIGO);
-        g.text(L"擋住系統按鍵", l + 58 * dp, sw_c - 9 * dp, 16, g.pal.text);
-        g.text(L"Win 鍵、Alt+Tab 不會切走遊戲", l + 58 * dp, sw_c + 11 * dp, 13, g.pal.sub);
+        g.text(L"Блокировать системные клавиши", l + 58 * dp, sw_c - 9 * dp, 16, g.pal.text);
+        g.text(L"Win и Alt+Tab не будут переключать из игры", l + 58 * dp, sw_c + 11 * dp, 13, g.pal.sub);
         block_switch->paint(g);
         separator(l, r, row_a + rowh);
         row_icon(l, key_c, IC_KEYBOARD, key_recording ? BLUE : GRAY);
-        std::wstring sub = key_recording ? L"按下新的組合鍵，Esc 取消"
-                         : !hotkey_ok ? L"被別的程式占用，接管前要用滑動開始"
-                         : L"點一下更改，也用來開始接管";
-        g.text(L"結束接管", l + 58 * dp, key_c - 9 * dp, 16, g.pal.text);
+        std::wstring sub = key_recording ? L"Нажмите сочетание, Esc — отмена"
+                         : !hotkey_ok ? L"Занято — тяните ползунок"
+                         : L"Изменить или начать перехват";
+        g.text(L"Завершение перехвата", l + 58 * dp, key_c - 9 * dp, 16, g.pal.text);
         g.text(sub, l + 58 * dp, key_c + 11 * dp, 13, !key_recording && !hotkey_ok ? g.pal.warn : g.pal.sub);
-        if (key_recording) g.text(L"等待按鍵…", r - 16 * dp, key_c, 15, BLUE, 600, RIGHT);
+        if (key_recording) g.text(L"Ожидание клавиш…", r - 16 * dp, key_c, 15, BLUE, 600, RIGHT);
         else {
             auto caps_ = stop_key_caps();
             float x = r - 16 * dp + 6 * dp;
@@ -729,8 +729,8 @@ static float paint_scene(bool draw)
     }
     key_row->r = D2D1::RectF(l, row_a + rowh, r, bottom);
     y = bottom + 8 * dp;
-    std::wstring note = L"滑鼠倍率是電腦送出去的位移再乘上這個數。視角靈敏度建議在手機 APP 調，這裡維持 1.00。鍵位一樣在手機 APP 或板子的網頁上設定。版本 " APP_VERSION;
-    if (!vs || !ps) note += L"\n\n這台電腦編譯不了玻璃著色器，改用簡化的畫法。錯誤記錄在 %TEMP%\\keymapper-pc.log。";
+    std::wstring note = L"Множитель мыши умножает смещение, которое отправляет компьютер. Чувствительность обзора лучше настраивать в приложении на телефоне, а здесь оставить 1.00. Клавиши, как и раньше, настраиваются в приложении на телефоне или на веб-странице платы. Версия " APP_VERSION;
+    if (!vs || !ps) note += L"\n\nНа этом компьютере не удалось скомпилировать шейдер стекла, поэтому используется упрощённая отрисовка. Ошибка записана в %TEMP%\\keymapper-pc.log.";
     y += g.para(note, l + 20 * dp, y, r - l - 40 * dp, 13, g.pal.sub, draw);
     return y + 24 * dp;
 }
@@ -757,7 +757,7 @@ static void paint_bar()
     float a = lerpf(sat(scrolls[0].x / (12 * dp)), sat(scrolls[1].x / (12 * dp)), sat(page_pos.x));
     if (a > .01f) g.line(0, bh - .5f, (float)W, bh - .5f, fmaxf(1, dp / 3), alpha(g.pal.line, a));
     uint32_t ink = win_active ? g.pal.text : g.pal.sub;
-    g.text(L"CHY 鍵鼠映射", 18 * dp, cy, 14, ink, 600);
+    g.text(L"CHY Keymapper", 18 * dp, cy, 14, ink, 600);
     float tw = page_tabs->width(g), th = page_tabs->height(g, tw);
     page_tabs->r = D2D1::RectF(roundf((W - tw) / 2), cy - th / 2, roundf((W - tw) / 2) + tw, cy + th / 2);
     page_tabs->paint(g);
@@ -775,7 +775,7 @@ static void paint_bar()
 static void go_page(int k)
 {
     page = k;
-    tabs_set(page_tabs, {L"控制", L"燒錄"}, k);
+    tabs_set(page_tabs, {L"Управление", L"Прошивка"}, k);
     flash::Firmware fw;
     if (k == 1 && !flash::firmware(true, &fw) && !flash::loading()) { flist_tried = GetTickCount(); flash::load_list(hwnd, false); }
 }
@@ -797,12 +797,12 @@ static bool flash_target(std::wstring *port, bool *rom, std::wstring *title, std
     for (auto &p : fports) if (p.likely && !(st.board && p.name == st.port)) c.push_back(p.name);
     if (c.size() == 1) { *port = c[0]; return true; }
     if (c.empty()) {
-        *title = L"找不到板子";
-        *why = !fboard_b && st.board ? L"現在只接著 S3-B（" + st.port + L"）。用 USB 線把 S3-A 的 COM 口接到電腦"
-             : fboard_b ? L"用 USB 線把 S3-B 的 COM 口接到電腦" : L"用 USB 線把 S3-A 的 COM 口接到電腦";
+        *title = L"Плата не найдена";
+        *why = !fboard_b && st.board ? L"Сейчас подключена только S3-B (" + st.port + L"). Подключите COM-порт S3-A к компьютеру USB-кабелем"
+             : fboard_b ? L"Подключите COM-порт S3-B к компьютеру USB-кабелем" : L"Подключите COM-порт S3-A к компьютеру USB-кабелем";
     } else {
-        *title = L"有好幾個串口";
-        *why = L"在下面的「串口」選要燒的那一個";
+        *title = L"Несколько COM-портов";
+        *why = L"Выберите нужный порт в разделе «COM-порт» ниже";
     }
     return false;
 }
@@ -957,31 +957,31 @@ struct Help : Widget {
 static void build_flash()
 {
     fboard_tabs = make_tabs({L"S3-B", L"S3-A"}, 0, [](int k) { fboard_b = k == 0; flash::reset(); });   // 換了選項：收起上一次的結果
-    fmode_tabs = make_tabs({L"自動", L"更新", L"全量"}, 0, [](int k) { fmode = k; flash::reset(); });
-    fslide = make_slide(L"滑動開始燒錄", L"正在燒錄", L"燒錄完成", false);
+    fmode_tabs = make_tabs({L"Авто", L"Обновление", L"Полная"}, 0, [](int k) { fmode = k; flash::reset(); });
+    fslide = make_slide(L"Сдвиньте для прошивки", L"Идёт прошивка", L"Прошивка завершена", false);
     fslide->confirm = [](Slide *s) {
         flash::Firmware fw;
         std::wstring port, title, why;
         bool rom = false;
         if (!flash::firmware(fboard_b, &fw) || !flash_target(&port, &rom, &title, &why)) { s->unlock(); return; }
         end_capture();
-        trace("燒錄 %s 到 %ls（方式 %d）", fw.id.c_str(), port.c_str(), fmode);
+        trace("Прошивка %s на %ls (способ %d)", fw.id.c_str(), port.c_str(), fmode);
         flash::start(hwnd, fw, fboard_b, fmode, port, rom);
     };
     fslide->stop = [] { flash::reset(); fslide->unlock(); };
     fprogress = new FlashProgress();
     Help *h = new Help();
     h->items = {
-        {L"開始使用", L"用 USB 線把板子的 COM 口（CH343 那個）接到電腦，選好板子和方式，滑到最右邊。程式會自己讓板子進入下載模式，不用按按鍵。燒錄時控制頁的連線會暫停，燒完板子重新開機，程式自動連回去。"},
-        {L"S3-B 怎麼燒", L"接 S3-B 的 COM 口就行，接手機的那條 USB 線可以不拔，燒完手機會重新連上。\n如果 COM 口沒反應：按住 BOOT 鍵，把 S3-B 的 USB 口插到電腦再放開，板子會變成「下載模式的 USB 串口」，這裡會自動找到它。"},
-        {L"S3-A 怎麼燒", L"S3-A 只能接 COM 口燒錄。它的 USB 口是給鍵盤滑鼠用的，會往外供電，不要接到電腦或手機。\n兩塊板子都接著電腦時，在「串口」選 S3-A 的那一個。選錯了也不怕：程式會先讀板上的韌體，和選的板子不同就停下來，不會改動。"},
-        {L"第一次燒錄還是更新", L"「自動」會先比對板上的分區表和韌體名稱：板上已經是這套韌體，就只寫有變動的部分，鍵位、Wi-Fi 和設定都保留；第一次燒或分區不同，就整片寫入。\n「更新」一定保留設定，板上不是這套韌體時會改用全量。「全量」整片重寫，設定會清空，換板子用途或板子壞掉時用。"},
-        {L"固件從哪裡來", L"從 chenhaoyue.top 的固件庫下載，和網頁燒錄器是同一份。下載後核對大小和 SHA-256，存在 %LOCALAPPDATA%\\CHY-keymapper，同一版不會重複下載。寫入後會再讀回校驗，不一致會告訴你。"},
-        {L"燒不進去時", L"串口打不開：關掉 Arduino、串口監視器這類占著串口的程式，或拔掉重插。\n板子沒有進入下載模式：按住 BOOT、按一下 RST、放開 BOOT，再滑一次。\n找不到 COM 口：電腦要有 CH343 的驅動（Windows 10 以上通常會自己裝）。"},
+        {L"Начало работы", L"Подключите COM-порт платы (тот, что CH343) к компьютеру USB-кабелем, выберите плату и способ и сдвиньте ползунок до конца. Программа сама переведёт плату в режим загрузки — кнопки нажимать не нужно. Во время прошивки подключение на странице управления приостанавливается, после прошивки плата перезагружается, и программа автоматически подключается снова."},
+        {L"Как прошить S3-B", L"Достаточно подключить COM-порт S3-B; USB-кабель, идущий к телефону, можно не отключать — после прошивки телефон переподключится.\nЕсли COM-порт не отвечает: зажмите кнопку BOOT, подключите USB-порт S3-B к компьютеру и отпустите BOOT. Плата перейдёт в «USB-последовательный порт режима загрузки», и программа найдёт его автоматически."},
+        {L"Как прошить S3-A", L"S3-A можно прошивать только через COM-порт. Его USB-порт предназначен для клавиатуры и мыши и подаёт питание наружу — не подключайте его к компьютеру или телефону.\nЕсли к компьютеру подключены обе платы, выберите в поле «COM-порт» тот, что относится к S3-A. Ошибиться не страшно: программа сначала прочитает прошивку на плате и, если она не совпадает с выбранной платой, остановится, ничего не изменив."},
+        {L"Первая прошивка или обновление", L"«Авто» сначала сверяет таблицу разделов и название прошивки на плате: если на плате уже эта прошивка, записываются только изменённые части, а раскладки, Wi-Fi и настройки сохраняются; при первой прошивке или при других разделах записывается вся память.\n«Обновление» всегда сохраняет настройки; если на плате не эта прошивка, используется полная запись. «Полная» перезаписывает всю память и очищает настройки — она нужна при смене назначения платы или после сбоя."},
+        {L"Откуда берётся прошивка", L"Загружается из репозитория прошивок на chenhaoyue.top — это тот же файл, что использует веб-прошивальщик. После загрузки проверяются размер и SHA-256, файл сохраняется в %LOCALAPPDATA%\\CHY-keymapper и не скачивается повторно для той же версии. После записи содержимое читается обратно для проверки; при несовпадении программа сообщит об этом."},
+        {L"Если прошивка не проходит", L"COM-порт не открывается: закройте программы, которые занимают порт (Arduino, монитор порта и т. п.), или отключите и снова подключите кабель.\nПлата не перешла в режим загрузки: зажмите BOOT, нажмите RST, отпустите BOOT и сдвиньте ползунок ещё раз.\nCOM-порт не найден: на компьютере должен быть драйвер CH343 (в Windows 10 и новее он обычно устанавливается автоматически)."},
     };
     fhelp = h;
     pages[1] = {fboard_tabs, fport_tabs, fmode_tabs, fslide, fprogress, fhelp};
-    page_tabs = make_tabs({L"控制", L"燒錄"}, 0, [](int k) { go_page(k); });
+    page_tabs = make_tabs({L"Управление", L"Прошивка"}, 0, [](int k) { go_page(k); });
     bar_widgets = {page_tabs};
 }
 
@@ -1016,15 +1016,15 @@ static float paint_flash(bool draw)
     std::wstring title, detail;
     uint32_t tile = BLUE;
     Icon ic = IC_BOLT;
-    if (running) { title = std::wstring(L"正在燒錄 ") + board; detail = L"不要拔線，也不要關掉程式。控制頁的連線暫停到燒完為止。"; }
+    if (running) { title = std::wstring(L"Прошивка ") + board; detail = L"Не отключайте кабель и не закрывайте программу. Подключение на странице управления приостановлено до окончания прошивки."; }
     else if (fs.state == flash::DONE) { title = fs.title; detail = fs.detail; tile = GREEN; ic = IC_CHECK; }
     else if (fs.state == flash::FAILED) { title = fs.title; detail = fs.detail; tile = 0xFFFF453A; ic = IC_CLOSE; }
     else if (!have_port) { title = why_title; detail = why; tile = ORANGE; ic = IC_PLUG; }
-    else if (rom) { title = L"板子在下載模式"; detail = port + L" · 可以直接燒錄"; }
+    else if (rom) { title = L"Плата в режиме загрузки"; detail = port + L" · можно сразу прошивать"; }
     else {
-        title = L"可以燒錄";
-        detail = (fboard_b && st.board && port == st.port ? L"S3-B 在 " : L"會用 ") + port;
-        detail += have_fw ? L" · " + fw.version : loading ? std::wstring(L" · 正在讀取固件庫") : std::wstring(L" · 讀不到固件庫");
+        title = L"Можно прошивать";
+        detail = (fboard_b && st.board && port == st.port ? L"S3-B на " : L"Будет использован ") + port;
+        detail += have_fw ? L" · " + fw.version : loading ? std::wstring(L" · загрузка списка прошивок") : std::wstring(L" · не удалось загрузить список прошивок");
     }
     float dh = g.para(detail, l + 72 * dp, 0, r - l - 92 * dp, 13, 0, false);
     float card_t = y, card_b = y + fmaxf(92 * dp, 50 * dp + dh + 18 * dp);
@@ -1038,7 +1038,7 @@ static float paint_flash(bool draw)
     y = card_b;
 
     // ---------------- 固件
-    if (draw) g.text(L"固件", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
+    if (draw) g.text(L"Прошивка", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
     y += 44 * dp;
     float t = y, rowh = 52 * dp, m = 8 * dp;
     float rows[4] = {t + rowh / 2, t + rowh * 1.5f, t + rowh * 2.5f, t + rowh * 3.5f};
@@ -1052,45 +1052,45 @@ static float paint_flash(bool draw)
     if (draw) {
         g.fill_round(l, t, r, t + rowh * 4, 26 * dp, g.pal.card);
         row_icon(l, rows[0], IC_CHIP, BLUE);
-        g.text(L"板子", l + 58 * dp, rows[0], 16, g.pal.text);
+        g.text(L"Плата", l + 58 * dp, rows[0], 16, g.pal.text);
         fboard_tabs->paint(g);
         separator(l, r, t + rowh);
         row_icon(l, rows[1], IC_CLOUD, INDIGO);
-        std::wstring name = have_fw ? fw.name.substr(0, std::min(fw.name.find(L'（'), fw.name.find(L'('))) + L" · " + size_text(fw.size) : loading ? L"正在讀取固件庫…" : flash::list_error().empty() ? L"固件庫裡沒有這塊板子的固件" : flash::list_error();
-        g.text(L"版本", l + 58 * dp, rows[1] - 9 * dp, 16, g.pal.text);
+        std::wstring name = have_fw ? fw.name.substr(0, std::min(fw.name.find(L'（'), fw.name.find(L'('))) + L" · " + size_text(fw.size) : loading ? L"Загрузка списка прошивок…" : flash::list_error().empty() ? L"В списке нет прошивки для этой платы" : flash::list_error();
+        g.text(L"Версия", l + 58 * dp, rows[1] - 9 * dp, 16, g.pal.text);
         g.text(name, l + 58 * dp, rows[1] + 11 * dp, 13, have_fw || loading ? g.pal.sub : g.pal.warn);
         if (have_fw) g.text(fw.version, r - 16 * dp, rows[1], 15, g.pal.sub, 400, RIGHT);
         separator(l, r, t + rowh * 2);
         row_icon(l, rows[2], IC_LINK, GREEN);
         if (fport_choice.empty()) {
-            g.text(L"串口", l + 58 * dp, rows[2] - 9 * dp, 16, g.pal.text);
-            g.text(have_port ? L"自動：" + port : L"自動：沒找到", l + 58 * dp, rows[2] + 11 * dp, 13, have_port ? g.pal.sub : g.pal.warn);
-        } else g.text(L"串口", l + 58 * dp, rows[2], 16, g.pal.text);
+            g.text(L"COM-порт", l + 58 * dp, rows[2] - 9 * dp, 16, g.pal.text);
+            g.text(have_port ? L"Авто: " + port : L"Авто: не найдено", l + 58 * dp, rows[2] + 11 * dp, 13, have_port ? g.pal.sub : g.pal.warn);
+        } else g.text(L"COM-порт", l + 58 * dp, rows[2], 16, g.pal.text);
         fport_tabs->paint(g);
         separator(l, r, t + rowh * 3);
         row_icon(l, rows[3], IC_LAYERS, ORANGE);
-        g.text(L"方式", l + 58 * dp, rows[3], 16, g.pal.text);
+        g.text(L"Способ", l + 58 * dp, rows[3], 16, g.pal.text);
         fmode_tabs->paint(g);
     }
     y = t + rowh * 4 + 8 * dp;
     static const wchar_t *MODE_FOOT[3] = {
-        L"自動：板上已經是這套韌體時只更新程式，鍵位和設定保留；第一次燒就整片寫入。",
-        L"更新：只寫有變動的部分，鍵位和設定保留。板上不是這套韌體時會改用全量。",
-        L"全量：整片重寫，鍵位、Wi-Fi 和設定都會清空。"};
-    std::wstring foot = std::wstring(fboard_b ? L"S3-B 接 COM 口燒錄。" : L"S3-A 只能接 COM 口燒錄，不要把它的 USB 口接到電腦。") + MODE_FOOT[fmode];
+        L"Авто: если на плате уже эта прошивка, обновляется только программа, а раскладки и настройки сохраняются; при первой прошивке записывается вся память.",
+        L"Обновление: записываются только изменённые части, раскладки и настройки сохраняются. Если на плате не эта прошивка, выполняется полная запись.",
+        L"Полная: перезаписывается вся память, раскладки, Wi-Fi и настройки очищаются."};
+    std::wstring foot = std::wstring(fboard_b ? L"S3-B прошивается через COM-порт." : L"S3-A прошивается только через COM-порт; не подключайте его USB-порт к компьютеру.") + MODE_FOOT[fmode];
     y += g.para(foot, l + 20 * dp, y, r - l - 40 * dp, 13, fmode == flash::FULL ? g.pal.warn : g.pal.sub, draw);
 
     // ---------------- 滑動開始
     fslide->enabled = running || fslide->done() || (have_fw && have_port);
-    fslide->set_labels(!have_fw ? (loading ? L"正在讀取固件" : L"讀不到固件") : !have_port ? L"先接上板子"
-                       : fmode == flash::FULL ? L"滑動全量燒錄" : L"滑動開始燒錄",
-                       L"正在燒錄", L"燒錄完成");
+    fslide->set_labels(!have_fw ? (loading ? L"Загрузка прошивки" : L"Не удалось загрузить прошивку") : !have_port ? L"Сначала подключите плату"
+                       : fmode == flash::FULL ? L"Сдвиньте для полной прошивки" : L"Сдвиньте для прошивки",
+                       L"Идёт прошивка", L"Прошивка завершена");
     y += 22 * dp;
     y += place(fslide, l - 16 * dp, y - 14 * dp, r - l + 32 * dp) - 28 * dp;
     if (draw) fslide->paint(g);
-    std::wstring hint = running ? L"燒錄中，完成後板子會自己重新開機。"
-                      : fslide->done() ? L"點一下勾回到平常。"
-                      : L"滑到最右邊開始。燒錄時會暫停控制頁的連線，燒完自動連回。";
+    std::wstring hint = running ? L"Идёт прошивка; после завершения плата перезагрузится сама."
+                      : fslide->done() ? L"Нажмите на галочку, чтобы вернуться в обычный режим."
+                      : L"Сдвиньте ползунок до конца, чтобы начать. Во время прошивки подключение на странице управления приостанавливается, а после неё программа подключается обратно автоматически.";
     y += 10 * dp;
     y += g.para(hint, l + 20 * dp, y, r - l - 40 * dp, 13, g.pal.sub, draw) + 4 * dp;
 
@@ -1100,12 +1100,12 @@ static float paint_flash(bool draw)
     y += ph + gap;
 
     // ---------------- 說明
-    if (draw) g.text(L"說明", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
+    if (draw) g.text(L"Справка", l + 20 * dp, y + 30 * dp, 13, g.pal.sub);
     y += 44 * dp;
     y += place(fhelp, l, y, r - l);
     if (draw) fhelp->paint(g);
     y += 8 * dp;
-    y += g.para(L"固件和網頁燒錄器同一份，來自 chenhaoyue.top。燒錄的記錄在 %TEMP%\\keymapper-pc.log。", l + 20 * dp, y, r - l - 40 * dp, 13, g.pal.sub, draw);
+    y += g.para(L"Прошивки те же, что в веб-прошивальщике, и берутся с chenhaoyue.top. Журнал прошивки: %TEMP%\\keymapper-pc.log.", l + 20 * dp, y, r - l - 40 * dp, 13, g.pal.sub, draw);
     return y + 24 * dp;
 }
 
@@ -1267,7 +1267,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_CLOSE:
         if (flash::state().state == flash::RUNNING &&
-            MessageBoxW(h, L"正在燒錄。現在關掉，板子會停在寫了一半的狀態，要重新燒錄才能用。\n\n確定要關閉嗎？", L"CHY 鍵鼠映射",
+            MessageBoxW(h, L"Идёт прошивка. Если закрыть программу сейчас, плата останется в полузаписанном состоянии, и для работы её придётся прошить заново.\n\nВсё равно закрыть?", L"CHY Keymapper",
                         MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
             return 0;
         break;
@@ -1358,7 +1358,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
                 cfg_stop_mods = mods;
                 cfg_stop_vk = (unsigned)wp;
                 save_settings();
-                trace("結束接管改成 mods=%u vk=%u", mods, (unsigned)wp);
+                trace("Горячая клавиша завершения перехвата изменена: mods=%u vk=%u", mods, (unsigned)wp);
             }
             key_recorded_at = GetTickCount();
             record_key(false);
@@ -1431,12 +1431,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show)
     typedef LONG(WINAPI * VerFn)(OSVERSIONINFOW *);
     VerFn rtl_ver = (VerFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
     if (rtl_ver) rtl_ver(&ver);
-    trace("CHY 鍵鼠映射 %ls 啟動，Windows %lu.%lu.%lu", APP_VERSION, ver.dwMajorVersion, ver.dwMinorVersion, ver.dwBuildNumber);
+    trace("CHY Keymapper %ls запущен, Windows %lu.%lu.%lu", APP_VERSION, ver.dwMajorVersion, ver.dwMinorVersion, ver.dwBuildNumber);
     HANDLE one = CreateMutexW(nullptr, TRUE, L"CHYKeymapperPC");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {   // 已經開著：叫出原本的視窗；找不到視窗（上次卡住了）就照常啟動
         HWND w = FindWindowW(L"CHYKeymapperPC", nullptr);
-        if (w) { trace("已經開著，叫出原本的視窗"); ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); return 0; }
-        trace("有另一個執行個體但找不到視窗，照常啟動");
+        if (w) { trace("Уже запущен — показываем существующее окно"); ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); return 0; }
+        trace("Найден другой экземпляр, но его окно не найдено — запускаемся как обычно");
     }
     typedef BOOL(WINAPI * AwareFn)(HANDLE);         // Windows 10 1703 以上
     AwareFn aware = (AwareFn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext");
@@ -1465,27 +1465,27 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show)
     GetMonitorInfoW(mon, &mi);
     float work_h = (float)(mi.rcWork.bottom - mi.rcWork.top);
     RECT r = {0, 0, (LONG)client_width(), (LONG)fminf(812 * dp, work_h - 80 * dp)};
-    hwnd = CreateWindowExW(0, wc.lpszClassName, L"CHY 鍵鼠映射", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT,
+    hwnd = CreateWindowExW(0, wc.lpszClassName, L"CHY Keymapper", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT,
                            r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
-    trace("視窗 %p，縮放 %.2f", (void *)hwnd, dp);
+    trace("Окно %p, масштаб %.2f", (void *)hwnd, dp);
     apply_theme();
     MARGINS frame = {0, 0, 0, 1};                    // 留一條給 DWM：沒有標題列也有陰影
     DwmExtendFrameIntoClientArea(hwnd, &frame);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     if (!init_gpu()) {
-        trace("建立 Direct3D 失敗");
-        MessageBoxW(hwnd, L"這台電腦無法建立 Direct3D 11 繪圖裝置，程式無法執行。", L"CHY 鍵鼠映射", MB_ICONERROR);
+        trace("Не удалось создать Direct3D");
+        MessageBoxW(hwnd, L"На этом компьютере не удалось создать устройство отрисовки Direct3D 11, программа не может запуститься.", L"CHY Keymapper", MB_ICONERROR);
         return 1;
     }
     RECT cr;
     GetClientRect(hwnd, &cr);
     W = cr.right;
     H = cr.bottom;
-    trace("繪圖裝置就緒，著色器%s", vs && ps ? "可用" : "不可用");
+    trace("Графическое устройство готово, шейдеры: %s", vs && ps ? "есть" : "нет");
     make_targets();
     build_widgets();
     build_flash();
-    trace("控件就緒");
+    trace("Элементы управления готовы");
     io::set_port(cfg_port);
     io::set_scale(cfg_scale);
     io::set_block_system(cfg_block);
@@ -1493,7 +1493,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show)
     register_hotkey();
     SetTimer(hwnd, 1, 500, nullptr);
     ShowWindow(hwnd, show);
-    trace("視窗已顯示");
+    trace("Окно показано");
     kick();
 
     MSG m;

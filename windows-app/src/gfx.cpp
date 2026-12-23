@@ -174,19 +174,14 @@ IDWriteTextFormat *Gfx::format(float size, int weight)
     auto key = std::make_pair((int)lroundf(size * 10), weight);
     auto it = cache.find(key);
     if (it != cache.end()) return it->second;
-    static const wchar_t *family = nullptr;      // 繁體系統有正黑體；簡體系統通常只有雅黑
-    if (!family) {
-        family = L"Microsoft YaHei UI";
-        IDWriteFontCollection *fonts = nullptr;
-        UINT32 index;
-        BOOL found = FALSE;
-        if (SUCCEEDED(dw->GetSystemFontCollection(&fonts)) && SUCCEEDED(fonts->FindFamilyName(L"Microsoft JhengHei UI", &index, &found)) && found)
-            family = L"Microsoft JhengHei UI";
-        if (fonts) fonts->Release();
-        trace("字型：%ls", family);
+    static const wchar_t *family = L"Segoe UI";   // системный шрифт Windows с поддержкой кириллицы
+    static bool logged;
+    if (!logged) {
+        logged = true;
+        trace("Шрифт: %ls", family);
     }
     IDWriteTextFormat *f = nullptr;
-    dw->CreateTextFormat(family, nullptr, (DWRITE_FONT_WEIGHT)weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"zh-tw", &f);
+    dw->CreateTextFormat(family, nullptr, (DWRITE_FONT_WEIGHT)weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"ru-RU", &f);
     if (f) f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     cache[key] = f;
     return f;

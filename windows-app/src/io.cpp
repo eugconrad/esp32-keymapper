@@ -462,7 +462,7 @@ static DWORD WINAPI link_thread(void *)
             int len = snprintf(cmd, sizeof cmd, "\n#KMSET ios=%ld\n", mode);
             DWORD w = 0;
             if (!WriteFile(port, cmd, len, &w, nullptr) || w != (DWORD)len) { disconnect(); continue; }
-            trace("送出換模式指令 ios=%ld", mode);
+            trace("Отправка команды смены режима ios=%ld", mode);
         }
         // 自動模式：3 秒沒有狀態行就重新找；換了串口設定也重新連
         EnterCriticalSection(&cs);

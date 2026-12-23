@@ -68,7 +68,7 @@ const std::wstring BASE = L"/flasher/firmware/";
 std::vector<uint8_t> http_get(const std::wstring &path, std::function<void(long long, long long)> progress, long long expect)
 {
     HINTERNET s = WinHttpOpen(L"CHY-keymapper-pc/" APP_VERSION, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0);
-    if (!s) fail(L"網路初始化失敗");
+    if (!s) fail(L"Не удалось инициализировать сеть");
     WinHttpSetTimeouts(s, 10000, 10000, 15000, 20000);
     HINTERNET c = WinHttpConnect(s, HOST, INTERNET_DEFAULT_HTTPS_PORT, 0);
     HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path.c_str(), nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH) : nullptr;
@@ -90,8 +90,8 @@ std::vector<uint8_t> http_get(const std::wstring &path, std::function<void(long 
         }
     }
     for (HINTERNET x : {r, c, s}) if (x) WinHttpCloseHandle(x);
-    if (!ok) fail(L"連不上伺服器，請檢查網路");
-    if (code != 200) fail(L"伺服器回應 " + std::to_wstring(code));
+    if (!ok) fail(L"Не удалось подключиться к серверу. Проверьте подключение к интернету");
+    if (code != 200) fail(L"Ответ сервера: " + std::to_wstring(code));
     return out;
 }
 
@@ -180,7 +180,7 @@ struct Serial {
     ~Serial() { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); }
     void open(const std::wstring &name) {
         h = CreateFileW((L"\\\\.\\" + name).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-        if (h == INVALID_HANDLE_VALUE) fail(name + L" 打不開（被別的程式占用？）");
+        if (h == INVALID_HANDLE_VALUE) fail(name + L": не удалось открыть (возможно, порт занят другой программой)");
         EscapeCommFunction(h, CLRRTS);
         EscapeCommFunction(h, CLRDTR);
         SetupComm(h, 16384, 16384);
@@ -198,14 +198,14 @@ struct Serial {
         d.fParity = d.fOutxCtsFlow = d.fOutxDsrFlow = d.fOutX = d.fInX = d.fDsrSensitivity = d.fAbortOnError = FALSE;
         d.fDtrControl = dtr ? DTR_CONTROL_ENABLE : DTR_CONTROL_DISABLE;
         d.fRtsControl = RTS_CONTROL_DISABLE;
-        if (!SetCommState(h, &d)) fail(L"設定串口失敗");
+        if (!SetCommState(h, &d)) fail(L"Не удалось настроить COM-порт");
     }
     void set_dtr(bool v) { dtr = v; EscapeCommFunction(h, v ? SETDTR : CLRDTR); }
     // usbser.sys 只在 DTR 變化時才送出控制線狀態：改 RTS 後再設一次 DTR（esptool 的做法）
     void set_rts(bool v) { EscapeCommFunction(h, v ? SETRTS : CLRRTS); EscapeCommFunction(h, dtr ? SETDTR : CLRDTR); }
     void write(const std::vector<uint8_t> &b) {
         DWORD w = 0;
-        if (!WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr) || w != b.size()) fail(L"串口寫入失敗（線被拔掉？）");
+        if (!WriteFile(h, b.data(), (DWORD)b.size(), &w, nullptr) || w != b.size()) fail(L"Ошибка записи в COM-порт (кабель отсоединён?)");
     }
     int read(uint8_t *b, int max, int ms) {
         if (ms < 1) ms = 1;
@@ -215,7 +215,7 @@ struct Serial {
             timeout = ms;
         }
         DWORD n = 0;
-        if (!ReadFile(h, b, max, &n, nullptr)) fail(L"串口讀取失敗（線被拔掉？）");
+        if (!ReadFile(h, b, max, &n, nullptr)) fail(L"Ошибка чтения COM-порта (кабель отсоединён?)");
         return (int)n;
     }
 };
@@ -281,10 +281,10 @@ struct Rom {
     std::vector<uint8_t> check(int op, const std::vector<uint8_t> &data, uint32_t chk, int resp, int ms) {
         std::vector<uint8_t> r;
         wchar_t m[96];
-        if (!command(op, data, chk, ms, r)) { swprintf(m, 96, L"板子沒有回應（命令 0x%02X）", op); fail(m); }
+        if (!command(op, data, chk, ms, r)) { swprintf(m, 96, L"Плата не отвечает (команда 0x%02X)", op); fail(m); }
         size_t s = 4 + resp;
-        if (r.size() < s + 2) { swprintf(m, 96, L"回覆太短（命令 0x%02X）", op); fail(m); }
-        if (r[s]) { swprintf(m, 96, L"板子回報錯誤 0x%02X（命令 0x%02X）", r[s + 1], op); fail(m); }
+        if (r.size() < s + 2) { swprintf(m, 96, L"Слишком короткий ответ (команда 0x%02X)", op); fail(m); }
+        if (r[s]) { swprintf(m, 96, L"Плата вернула ошибку 0x%02X (команда 0x%02X)", r[s + 1], op); fail(m); }
         return r;
     }
     static std::vector<uint8_t> pack(std::initializer_list<uint32_t> v) { std::vector<uint8_t> b; for (uint32_t x : v) put32(b, x); return b; }
@@ -467,8 +467,8 @@ std::vector<uint8_t> fetch(const flash::Firmware &fw)
         std::wstring t = kb(done) + (total > 0 ? L" / " + kb(total) : L"");
         progress(total > 0 ? (float)done / total : 0, &t);
     }, fw.size);
-    if (fw.size && (int)d.size() != fw.size) fail(L"下載的檔案大小不對，請再試一次");
-    if (sha256(d) != fw.sha256) fail(L"下載的檔案校驗不符，請再試一次");
+    if (fw.size && (int)d.size() != fw.size) fail(L"Неверный размер скачанного файла. Попробуйте ещё раз");
+    if (sha256(d) != fw.sha256) fail(L"Скачанный файл не прошёл проверку. Попробуйте ещё раз");
     h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (h != INVALID_HANDLE_VALUE) { DWORD n; WriteFile(h, d.data(), (DWORD)d.size(), &n, nullptr); CloseHandle(h); }
     return d;
@@ -494,22 +494,22 @@ void run(Job job)
     bool native = job.rom_port;
     try {
         std::vector<uint8_t> img = fetch(fw);
-        if (fw.offset == 0 && (img.size() < 16 || img[0] != 0xE9 || img[12] != 9)) fail(L"這個固件不是給 ESP32-S3 的");
+        if (fw.offset == 0 && (img.size() < 16 || img[0] != 0xE9 || img[12] != 9)) fail(L"Эта прошивка не для ESP32-S3");
 
-        set(1, 0, L"正在連接板子", L"讓出 " + job.port);
+        set(1, 0, L"Подключение к плате", L"Освобождаем порт " + job.port);
         io::pause(true);
         Serial port;
         port.open(job.port);
         Rom rom(port);
-        std::wstring note = native ? L"USB 下載模式" : L"正在進入下載模式";
+        std::wstring note = native ? L"Режим загрузки по USB" : L"Вход в режим загрузки";
         progress(.2f, &note);
         bool synced = false;
         if (native) synced = rom.sync(20);
         else for (int i = 0; i < 4 && !synced; i++) { rom.reset_into_bootloader(); Sleep(150); synced = rom.sync(6); }
-        if (!synced) fail(native ? L"板子沒有回應。拔掉重插後再試一次"
-                                 : L"板子沒有進入下載模式。按住板子的 BOOT 鍵、按一下 RST，放開 BOOT 後再試一次");
+        if (!synced) fail(native ? L"Плата не отвечает. Отключите и снова подключите её"
+                                 : L"Плата не перешла в режим загрузки. Зажмите BOOT на плате, нажмите RST, отпустите BOOT и повторите попытку");
         int chip = rom.chip();
-        if (chip >= 0 && chip != 9) fail(L"這塊板子不是 ESP32-S3");
+        if (chip >= 0 && chip != 9) fail(L"Это не плата ESP32-S3");
         std::wstring mac = rom.mac(), speed = L"115200";
         if (!native) {                                  // 換快一點；不行就重來一次留在 115200
             if (rom.change_baud(460800)) speed = L"460800";
@@ -517,13 +517,13 @@ void run(Job job)
                 port.baud(115200);
                 rom.reset_into_bootloader();
                 Sleep(150);
-                if (!rom.sync(6)) fail(L"換鮑率後板子沒有回應，請再試一次");
+                if (!rom.sync(6)) fail(L"После смены скорости порта плата не отвечает. Попробуйте ещё раз");
             }
         } else {
             rom.disable_watchdogs();
         }
         rom.attach();
-        note = L"檢查板上的韌體";
+        note = L"Проверка прошивки на плате";
         progress(.85f, &note);
         int app = fw.offset == 0 ? app_offset(img) : -1;
         auto board_is = [&](const char *project) {
@@ -534,7 +534,7 @@ void run(Job job)
         if (job.mode != flash::FULL && app > 0 && board_is(job.target_b ? "input_side" : "touch_side")) {
             if (native) rom.watchdog_reset(); else rom.rts_reset();
             const wchar_t *got = job.target_b ? L"S3-A" : L"S3-B", *want = job.target_b ? L"S3-B" : L"S3-A";
-            fail(std::wstring(L"接著的板子上是 ") + got + L" 的韌體，和選的「" + want + L"」不同，板子沒有被改動。選錯的話請改選；確定要把這塊改成 " + want + L"，方式選「全量」再燒一次。");
+            fail(std::wstring(L"На подключённой плате прошивка ") + got + L", а выбрана «" + want + L"». Плата не изменена. Если ошиблись с выбором, выберите нужную плату; чтобы перепрошить эту как " + want + L", выберите способ «Полная» и повторите.");
         }
         // 第一次還是更新：分區表一樣、專案名稱一樣 → 板上已有這套韌體
         bool layout = app > 0 && img.size() >= (size_t)app + 0x70 && u32(&img[app + 0x20]) == 0xABCD5432;
@@ -544,32 +544,32 @@ void run(Job job)
         std::vector<Region> todo;
         if (full) {
             todo = regions(img, fw.offset, false);
-            why = job.mode == flash::FULL ? L"全量寫入，鍵位和設定會清空" : !layout ? L"看不懂這個固件的分區，全量寫入"
-                : job.mode == flash::UPDATE ? L"板上不是這套韌體（或分區不同），改用全量寫入" : L"第一次燒這套韌體，全量寫入";
+            why = job.mode == flash::FULL ? L"Полная запись: раскладки и настройки будут очищены" : !layout ? L"Не удалось разобрать разделы прошивки — выполняется полная запись"
+                : job.mode == flash::UPDATE ? L"На плате другая прошивка (или отличаются разделы) — выполняется полная запись" : L"Первая прошивка этой версии — выполняется полная запись";
         } else {
             for (Region &r : regions(img, fw.offset, true))
                 if (rom.flash_md5(r.offset, (uint32_t)r.data.size()) != md5(r.data.data(), r.data.size())) todo.push_back(std::move(r));
             if (todo.empty()) {
-                set(5, 0, L"正在重新開機", L"板上已經是這個版本");
+                set(5, 0, L"Перезагрузка", L"На плате уже эта версия");
                 if (native) rom.watchdog_reset(); else rom.rts_reset();
                 io::pause(false);
-                finish(flash::DONE, L"已經是最新版本", L"板上已經是 " + fw.version + L"，沒有改動");
+                finish(flash::DONE, L"Уже установлена последняя версия", L"На плате уже установлена версия " + fw.version + L", изменения не требуются");
                 return;
             }
-            why = L"板上已有這套韌體，只更新有變動的部分，鍵位和設定保留";
+            why = L"На плате уже эта прошивка — обновляются только изменённые части, раскладки и настройки сохраняются";
         }
         progress(1, &why);
-        std::wstring how = full ? L"（全量）" : L"（更新）";
+        std::wstring how = full ? L" (полная прошивка)" : L" (обновление)";
         long long total = 0, done = 0;
         for (Region &r : todo) total += r.data.size();
         for (Region &r : todo) {
             uint32_t blocks = (uint32_t)((r.data.size() + BLOCK - 1) / BLOCK);
-            set(2, 0, L"正在擦除" + how, why);
+            set(2, 0, L"Стирание" + how, why);
             lock(); st.indeterminate = true; unlock();
             post(true);
             int erase_ms = (int)(40000LL * r.data.size() / (1 << 20)) + 5000;
             rom.check(OP_FLASH_BEGIN, Rom::pack({(uint32_t)r.data.size(), blocks, BLOCK, r.offset, 0}), 0, 0, erase_ms);
-            set(3, total ? (float)done / total : 0, L"正在寫入" + how, kb(done) + L" / " + kb(total) + L" · " + speed);
+            set(3, total ? (float)done / total : 0, L"Запись" + how, kb(done) + L" / " + kb(total) + L" · " + speed);
             for (uint32_t i = 0; i < blocks; i++) {
                 size_t from = (size_t)i * BLOCK, n = std::min((size_t)BLOCK, r.data.size() - from);
                 std::vector<uint8_t> d = Rom::pack({BLOCK, i, 0, 0});
@@ -586,28 +586,28 @@ void run(Job job)
                 progress((float)done / total, &t);
             }
         }
-        set(4, 0, L"正在校驗", L"核對板上內容和固件一致");
+        set(4, 0, L"Проверка", L"Сравнение содержимого платы с прошивкой");
         for (size_t i = 0; i < todo.size(); i++) {
             Region &r = todo[i];
             if (rom.flash_md5(r.offset, (uint32_t)r.data.size()) != md5(r.data.data(), r.data.size())) {
-                wchar_t m[96];
-                swprintf(m, 96, L"校驗不符：0x%X 開始的 %u KB 寫入後內容不對，請再燒一次", r.offset, (unsigned)(r.data.size() / 1024));
+                wchar_t m[256];
+                swprintf(m, 256, L"Проверка не пройдена: содержимое с 0x%X (%u KB) не совпало после записи, прошейте ещё раз", r.offset, (unsigned)(r.data.size() / 1024));
                 fail(m);
             }
             progress((i + 1.f) / todo.size());
         }
-        set(5, 0, L"正在重新開機", L"");
+        set(5, 0, L"Перезагрузка", L"");
         if (native) rom.watchdog_reset(); else rom.rts_reset();
         io::pause(false);
-        note = full ? (job.mode != flash::FULL && !ours ? L"第一次燒錄，全量寫入" : L"全量寫入，鍵位和設定已清空")
-                                 : L"只更新了程式（" + kb(total) + L"），鍵位和設定保留";
-        finish(flash::DONE, L"燒錄完成", fw.version + L" · " + note + L" · " + mac);
+        note = full ? (job.mode != flash::FULL && !ours ? L"Первая прошивка — полная запись" : L"Выполнена полная запись: раскладки и настройки очищены")
+                                 : L"Обновлена только программа (" + kb(total) + L"), раскладки и настройки сохранены";
+        finish(flash::DONE, L"Прошивка завершена", fw.version + L" · " + note + L" · " + mac);
     } catch (Fail &f) {
         io::pause(false);
-        finish(flash::FAILED, L"燒錄沒有完成", f.msg);
+        finish(flash::FAILED, L"Прошивка не завершена", f.msg);
     } catch (std::exception &e) {
         io::pause(false);
-        finish(flash::FAILED, L"燒錄沒有完成", wide(e.what()));
+        finish(flash::FAILED, L"Прошивка не завершена", wide(e.what()));
     }
 }
 
@@ -615,7 +615,7 @@ void run(Job job)
 
 // ================================================================ 對外
 
-const wchar_t *flash::STEP_NAMES[flash::STEPS] = {L"下載", L"連接", L"擦除", L"寫入", L"校驗", L"重開"};
+const wchar_t *flash::STEP_NAMES[flash::STEPS] = {L"Загрузка", L"Связь", L"Стирание", L"Запись", L"Проверка", L"Перезапуск"};
 
 void flash::load_list(HWND n, bool force)
 {
@@ -651,7 +651,7 @@ void flash::load_list(HWND n, bool force)
                     for (const Firmware &y : out) dup |= y.sha256 == x.sha256;
                     if (!dup) out.push_back(x);
                 }
-            if (out.empty()) err = L"伺服器上沒有可用的固件";
+            if (out.empty()) err = L"На сервере нет доступных прошивок";
         } catch (Fail &f) {
             err = f.msg;
         }
@@ -685,7 +685,7 @@ void flash::start(HWND n, const Firmware &fw, bool target_b, int mode, const std
     notify = n;
     st = State();
     st.state = RUNNING;
-    st.title = L"正在下載韌體";
+    st.title = L"Загрузка прошивки";
     st.detail = fw.name + L" · " + fw.version;
     unlock();
     post(true);
